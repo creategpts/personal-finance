@@ -9,6 +9,7 @@ import Inversion from './pages/Inversion'
 import InvestmentLedger from './pages/InvestmentLedger'
 import Plan from './pages/Plan'
 import Configuracion from './pages/Configuracion'
+import BankCallback from './pages/BankCallback'
 import { loadSettings } from './settings'
 import { useMarketSync } from './marketSync'
 
@@ -87,6 +88,7 @@ function App() {
   return (
     <Routes>
       <Route path="/auth/:pathname" element={<AuthPage />} />
+      <Route path="/bancos/callback" element={<BankCallback />} />
       <Route
         path="/*"
         element={

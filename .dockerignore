@@ -14,3 +14,6 @@ Life Track.app
 # Local secrets (DB url, MyInvestor credentials) never go into the image
 backend/.env
 backend/.env.*
+
+# Enable Banking application key
+*.pem

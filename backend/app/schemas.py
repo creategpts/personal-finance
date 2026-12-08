@@ -446,3 +446,52 @@ class SyncResult(BaseModel):
     status: str  # ok | error
     message: str = ""
     summary: MyInvestorSyncSummary | None = None
+
+
+# ---- Banks (Enable Banking) ----
+class BankLinkStart(BaseModel):
+    account: str
+    aspsp: str
+
+
+class BankLinkComplete(BaseModel):
+    code: str
+    state: str
+
+
+class BankLinkOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    account: str
+    aspsp: str
+    iban: str | None
+    valid_until: datetime | None
+    last_synced: date_type | None
+
+
+class BankSyncResult(BaseModel):
+    fetched: int
+    pending: int
+    errors: list[str]
+
+
+class BankPendingOut(BaseModel):
+    id: int
+    account: str
+    date: date_type
+    amount: float
+    text: str
+    concept: str
+    origin: str
+    destination: str
+    match_id: int | None
+    match_label: str | None
+
+
+class BankDecision(BaseModel):
+    id: int
+    action: str  # create | link | ignore
+    concept: str = ""
+    origin: str = ""
+    destination: str = ""
+    movement_id: int | None = None

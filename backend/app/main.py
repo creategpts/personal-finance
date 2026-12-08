@@ -20,6 +20,7 @@ from .routers import (
     budgets,
     recurring,
     backup,
+    banks,
     settings,
     goals,
     investments,
@@ -121,6 +122,7 @@ app.include_router(investments.router)
 app.include_router(plan.router)
 app.include_router(myinvestor.router)
 app.include_router(kraken.router)
+app.include_router(banks.router)
 
 
 @app.get("/api/health")

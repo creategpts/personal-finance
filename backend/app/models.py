@@ -310,3 +310,39 @@ class DipShot(Base):
     phase_index = Column(Integer, nullable=False, index=True)
     drop = Column(Float, nullable=False)
     amount = Column(Float, nullable=False)
+
+
+class BankLink(Base):
+    """An app Cuenta connected to its bank account through Enable Banking (PSD2).
+    A link with no session_id is an authorisation still in flight (state awaits the
+    bank's redirect). The consent expires at valid_until and must be renewed."""
+
+    __tablename__ = "bank_links"
+
+    id = Column(Integer, primary_key=True, index=True)
+    account = Column(String, nullable=False, unique=True)  # Category.name of the Cuenta
+    aspsp = Column(String, nullable=False)  # bank name as Enable Banking lists it
+    state = Column(String, nullable=True, index=True)
+    session_id = Column(String, nullable=True)
+    account_uid = Column(String, nullable=True)
+    iban = Column(String, nullable=True)
+    valid_until = Column(DateTime, nullable=True)
+    last_synced = Column(Date, nullable=True)
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+
+
+class BankTransaction(Base):
+    """A booked bank transaction pulled from a BankLink: the review inbox and the
+    de-duplication record at once. status is pending (awaiting review), imported
+    (movement_id is the Movement it became or was matched to) or ignored."""
+
+    __tablename__ = "bank_transactions"
+
+    id = Column(Integer, primary_key=True, index=True)
+    ref = Column(String, nullable=False, unique=True)
+    account = Column(String, nullable=False, index=True)
+    date = Column(Date, nullable=False)
+    amount = Column(Float, nullable=False)  # signed: negative = money left the account
+    text = Column(String, nullable=False)
+    status = Column(String, nullable=False, default="pending", index=True)
+    movement_id = Column(Integer, nullable=True)

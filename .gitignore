@@ -28,3 +28,7 @@ frontend/dist
 
 # Docker volume: local DB + backups
 /data/
+
+# Enable Banking application key
+*.pem
+backend/enablebanking.crt

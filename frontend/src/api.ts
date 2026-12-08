@@ -404,6 +404,33 @@ export interface PlanVersion {
   data: PlanData
 }
 
+export interface BankLink {
+  id: number
+  account: string
+  aspsp: string
+  iban: string | null
+  valid_until: string | null
+  last_synced: string | null
+}
+
+export interface BankPending {
+  id: number
+  account: string
+  date: string
+  amount: number
+  text: string
+  concept: string
+  origin: string
+  destination: string
+  match_id: number | null
+  match_label: string | null
+}
+
+export type BankDecision = Pick<BankPending, 'id' | 'concept' | 'origin' | 'destination'> & {
+  action: 'create' | 'link' | 'ignore'
+  movement_id: number | null
+}
+
 export const api = {
   categories: {
     list: () => request<Category[]>('/categories'),
@@ -498,6 +525,19 @@ export const api = {
   myinvestor: {
     sync: (data: { process_id?: string | null; code?: string | null } = {}) =>
       request<MyInvestorSyncResult>('/myinvestor/sync', { method: 'POST', body: JSON.stringify(data) }),
+  },
+  banks: {
+    aspsps: () => request<string[]>('/banks/aspsps'),
+    links: () => request<BankLink[]>('/banks/links'),
+    start: (account: string, aspsp: string) =>
+      request<{ url: string }>('/banks/links/start', { method: 'POST', body: JSON.stringify({ account, aspsp }) }),
+    complete: (code: string, state: string) =>
+      request<BankLink>('/banks/links/complete', { method: 'POST', body: JSON.stringify({ code, state }) }),
+    removeLink: (id: number) => request<void>(`/banks/links/${id}`, { method: 'DELETE' }),
+    sync: () => request<{ fetched: number; pending: number; errors: string[] }>('/banks/sync', { method: 'POST' }),
+    pending: () => request<BankPending[]>('/banks/pending'),
+    decide: (decisions: BankDecision[]) =>
+      request<{ applied: number }>('/banks/pending', { method: 'POST', body: JSON.stringify(decisions) }),
   },
   kraken: {
     sync: () => request<Omit<MyInvestorSyncResult, 'process_id'>>('/kraken/sync', { method: 'POST' }),

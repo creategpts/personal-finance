@@ -1,3 +1,6 @@
 # Local secrets (DB url, MyInvestor credentials) never get uploaded on `vercel` deploys
 backend/.env
 backend/.env.*
+
+# Enable Banking application key
+*.pem

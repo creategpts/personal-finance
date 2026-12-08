@@ -8,6 +8,7 @@ import CategoryModal from '../components/CategoryModal'
 import CategoryIcon from '../components/CategoryIcon'
 import { useSettings, saveSettings } from '../settings'
 import PageHeader from '../components/PageHeader'
+import BankLinks from '../components/BankLinks'
 
 function SimpleCategoryList({
   title,
@@ -677,7 +678,7 @@ function BackupSection() {
 // Options for a "default origin/destination" select, mirroring the Movimientos picker:
 // income/expense categories flat (each top expense category with its subcategories under
 // it), plus all accounts grouped under "Cuenta". Values are Category.name.
-function categoryOptions(categories: Category[], kind: 'origin' | 'destination') {
+export function categoryOptions(categories: Category[], kind: 'origin' | 'destination') {
   const eligible = categories.filter((c) => (kind === 'origin' ? isOrigin(c.type) : isDestination(c.type)))
   const flow = eligible.filter((c) => !isAccount(c.type) && c.parent_id === null)
   const accounts = eligible.filter((c) => isAccount(c.type))
@@ -831,7 +832,12 @@ export default function Configuracion() {
       <div className="md:min-h-0 md:flex-1">
         {tab === 'general' && <GeneralSection categories={categories} />}
 
-        {tab === 'cuentas' && <CuentasSection categories={categories} onChanged={refresh} />}
+        {tab === 'cuentas' && (
+          <>
+            <CuentasSection categories={categories} onChanged={refresh} />
+            <BankLinks categories={categories} />
+          </>
+        )}
 
         {tab === 'categorias' && (
           <div className="flex flex-col gap-4 md:h-full md:min-h-0 md:flex-row">
