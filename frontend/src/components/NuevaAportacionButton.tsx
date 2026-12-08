@@ -1,107 +1,32 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { api, type Investment, type InvestmentTransaction, type InvestmentTransactionInput } from '../api'
+import { api, type Investment, type InvestmentTransactionInput } from '../api'
 import { parseDecimal, today } from '../pages/InvestmentLedger'
-import EditInvestmentTransactionModal from './EditInvestmentTransactionModal'
 import Modal from './Modal'
-import { COLOR_GOOD, fmtEur, shortDate } from './inicio/format'
-import { Amount, PanelHeader } from './inicio/ui'
 
-type Row = { tx: InvestmentTransaction; inv: Investment }
-
-export default function InversionAportaciones({ investments, hide }: { investments: Investment[]; hide: boolean }) {
+export default function NuevaAportacionButton({ investments, className }: { investments: Investment[]; className: string }) {
   const queryClient = useQueryClient()
-  const [creating, setCreating] = useState(false)
-  const [editing, setEditing] = useState<Row | null>(null)
-
-  const all = investments
-    .flatMap((inv) => inv.transactions.filter((tx) => tx.kind === 'flow').map((tx) => ({ tx, inv })))
-    .sort((a, b) => (a.tx.date === b.tx.date ? b.tx.id - a.tx.id : a.tx.date < b.tx.date ? 1 : -1))
+  const [open, setOpen] = useState(false)
   const funds = [...investments].sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name))
-
-  async function done() {
-    setCreating(false)
-    setEditing(null)
-    await queryClient.invalidateQueries()
-  }
+  if (funds.length === 0) return null
 
   return (
-    <section className="card flex min-w-0 flex-col overflow-hidden" aria-label="Últimas aportaciones">
-      <PanelHeader title="Últimas aportaciones">
-        <button
-          type="button"
-          onClick={() => setCreating(true)}
-          disabled={funds.length === 0}
-          className="rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-primaryfg transition hover:opacity-90 disabled:opacity-50"
-        >
-          + Nueva
-        </button>
-      </PanelHeader>
-
-      {all.length === 0 ? (
-        <div className="flex h-[264px] items-center justify-center text-sm text-faint">Sin aportaciones registradas</div>
-      ) : (
-        <div className="relative min-h-0 xl:min-h-[260px] xl:flex-1">
-          <ul className="max-h-[260px] divide-y divide-line overflow-y-auto xl:absolute xl:inset-0 xl:max-h-none">
-            {all.map(({ tx, inv }) => (
-              <li key={tx.id}>
-                <button
-                  type="button"
-                  onClick={() => setEditing({ tx, inv })}
-                  className="flex h-[52px] w-full items-center gap-3 px-4 text-left transition hover:bg-surface2/60"
-                >
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm text-fg">{inv.name}</span>
-                    <span className="block truncate text-[11.5px] text-faint">
-                      {shortDate(tx.date)} · {tx.amount >= 0 ? 'Compra' : 'Venta'}
-                      {tx.units !== 0 &&
-                        ` · ${Math.abs(tx.units).toLocaleString('es-ES', { maximumFractionDigits: 3 })} part. a ${fmtEur(Math.abs(tx.amount / tx.units))}`}
-                    </span>
-                  </span>
-                  <Amount hide={hide} className="shrink-0 whitespace-nowrap text-sm font-medium">
-                    <span style={tx.amount >= 0 ? { color: COLOR_GOOD } : { color: 'var(--muted)' }}>
-                      {tx.amount >= 0 ? '+' : '−'}
-                      {fmtEur(Math.abs(tx.amount))}
-                    </span>
-                  </Amount>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      <div className="mt-auto flex gap-3 border-t border-line px-4 py-2 text-[11.5px] text-faint">
-        <span>{all.length} operaciones</span>
-      </div>
-
-      {creating && (
+    <>
+      <button type="button" onClick={() => setOpen(true)} className={className}>
+        + Registrar aportación
+      </button>
+      {open && (
         <QuickContributionModal
           funds={funds}
-          onClose={() => setCreating(false)}
+          onClose={() => setOpen(false)}
           onSave={async (id, data) => {
             await api.investments.addTransaction(id, data)
-            await done()
+            setOpen(false)
+            await queryClient.invalidateQueries()
           }}
         />
       )}
-      {editing && (
-        <EditInvestmentTransactionModal
-          tx={editing.tx}
-          lumpSum={editing.inv.type === 'seguros'}
-          onClose={() => setEditing(null)}
-          onSave={async (data) => {
-            await api.investments.updateTransaction(editing.inv.id, editing.tx.id, data)
-            await done()
-          }}
-          onDelete={async () => {
-            if (!confirm('¿Eliminar esta operación?')) return
-            await api.investments.removeTransaction(editing.inv.id, editing.tx.id)
-            await done()
-          }}
-        />
-      )}
-    </section>
+    </>
   )
 }
 

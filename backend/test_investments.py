@@ -52,7 +52,7 @@ def test_full_exit_resets():
 def test_no_transactions():
     s = investment_logic.holding_stats(100.0, [])
     assert s == {
-        "units_held": 0.0, "avg_cost": 0.0, "total_invertido": 0.0,
+        "units_held": 0.0, "avg_cost": 0.0, "total_invertido": 0.0, "comisiones": 0.0,
         "valor_actual": 0.0, "plusvalia": 0.0, "rentabilidad": 0.0,
     }
 
@@ -147,9 +147,16 @@ def test_holding_stats_balance_with_adjustment():
 
 def test_holding_stats_for_dispatches_by_type():
     seguro = SimpleNamespace(type="seguros", current_price=0, transactions=[tx(0, 1000.0, kind="flow")])
-    fondo = SimpleNamespace(type="fondo_inversion", current_price=30.0, transactions=[tx(10, 200.0)])
+    fondo = SimpleNamespace(type="fondo_inversion", current_price=30.0, transactions=[tx(10, 200.0)], cost_basis=None)
     assert investment_logic.holding_stats_for(seguro)["valor_actual"] == 1000.0
     assert investment_logic.holding_stats_for(fondo)["valor_actual"] == 300.0
+
+
+def test_cost_basis_overrides_replayed_cost():
+    # traspaso: units arrive at the day's value (200) but MyInvestor carries the original cost (150)
+    s = investment_logic.holding_stats(30.0, [tx(10, 200.0)], cost_basis=150.0)
+    assert s["total_invertido"] == 150.0 and s["avg_cost"] == 15.0 and s["plusvalia"] == 150.0
+    assert investment_logic.holding_stats(30.0, [tx(10, 200.0), tx(-10, -250.0)], cost_basis=150.0)["total_invertido"] == 0
 
 
 def test_time_series_balance_holding():

@@ -180,7 +180,7 @@ export interface GoalProgress {
 
 export type InvestmentType = 'fondo_inversion' | 'roboadvisor' | 'criptomoneda' | 'mmpp' | 'seguros'
 
-export type InvestmentTransactionKind = 'flow' | 'adjustment'
+export type InvestmentTransactionKind = 'flow' | 'adjustment' | 'fee'
 
 export interface InvestmentTransaction {
   id: number
@@ -198,6 +198,7 @@ export interface InvestmentStats {
   units_held: number
   avg_cost: number
   total_invertido: number
+  comisiones: number
   valor_actual: number
   plusvalia: number
   rentabilidad: number
@@ -215,6 +216,7 @@ export interface Investment {
   active: boolean
   current_price: number
   price_updated_at: string | null
+  synced: boolean
   transactions: InvestmentTransaction[]
   stats: InvestmentStats
 }
@@ -247,13 +249,6 @@ export interface PortfolioCompositionItem {
   weight_target: number
 }
 
-export interface PriceRefreshResult {
-  investment_id: number
-  ok: boolean
-  price: number | null
-  error: string | null
-}
-
 export interface MarketFund {
   investment_id: number
   name: string
@@ -278,30 +273,10 @@ export interface MarketSyncResult {
   error: string | null
 }
 
-export interface PriceLookupResult {
-  ok: boolean
-  price: number | null
-  symbol?: string | null // símbolo FT resuelto, p. ej. IE00BDZVHT63:USD
-  error: string | null
-}
-
 export interface PortfolioHistoryPoint {
   date: string
   total_invertido: number
   valor_actual: number
-}
-
-export interface AccountCheckItem {
-  account: string
-  net_moved: number
-  contributed: number
-  difference: number
-}
-
-export interface PendingAllocation {
-  investment_id: number
-  amount: number
-  price?: number | null
 }
 
 function sessionTokenFromBetaSdkActualShape(data: unknown): string | undefined {
@@ -324,7 +299,7 @@ let cachedTokenExpiry = 0
 async function currentToken(): Promise<string | undefined> {
   if (cachedToken && cachedTokenExpiry - Date.now() / 1000 > 30) return cachedToken
   try {
-    const { data } = await authClient.token()
+    const { data } = await authClient.getSession()
     const token = sessionTokenFromBetaSdkActualShape(data)
     if (token) {
       cachedToken = token
@@ -344,6 +319,21 @@ async function fetchWithToken(path: string, options: RequestInit | undefined, to
     },
     ...options,
   })
+}
+
+export type MyInvestorStatus = 'ok' | 'code' | 'invalid_credentials' | 'invalid_code' | 'captcha' | 'error'
+
+export interface MyInvestorSyncResult {
+  status: MyInvestorStatus
+  process_id: string | null
+  message: string
+  summary: {
+    funds: number
+    created: string[]
+    rebuilt: number
+    prices: number
+    mismatches: string[]
+  } | null
 }
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
@@ -505,6 +495,13 @@ export const api = {
     fire: (shot: Omit<DipShot, 'id' | 'created_at'>) => request<DipShot>('/plan/shots', { method: 'POST', body: JSON.stringify(shot) }),
     undoShot: (id: number) => request<void>(`/plan/shots/${id}`, { method: 'DELETE' }),
   },
+  myinvestor: {
+    sync: (data: { process_id?: string | null; code?: string | null } = {}) =>
+      request<MyInvestorSyncResult>('/myinvestor/sync', { method: 'POST', body: JSON.stringify(data) }),
+  },
+  kraken: {
+    sync: () => request<Omit<MyInvestorSyncResult, 'process_id'>>('/kraken/sync', { method: 'POST' }),
+  },
   investments: {
     list: () => request<Investment[]>('/investments'),
     create: (data: InvestmentInput) =>
@@ -518,21 +515,12 @@ export const api = {
       request<Investment>(`/investments/${id}/transactions/${transactionId}`, { method: 'PUT', body: JSON.stringify(data) }),
     removeTransaction: (id: number, transactionId: number) =>
       request<Investment>(`/investments/${id}/transactions/${transactionId}`, { method: 'DELETE' }),
-    refreshPrice: (id: number) =>
-      request<PriceRefreshResult>(`/investments/${id}/refresh-price`, { method: 'POST' }),
     fxRate: (currency: string) => request<{ currency: string; rate: number }>(`/investments/fx/${encodeURIComponent(currency)}`),
-    priceLookup: (isin: string) => request<PriceLookupResult>(`/investments/price-lookup?isin=${encodeURIComponent(isin)}`),
-    accountCheck: () => request<AccountCheckItem[]>('/investments/account-check'),
-    assignPending: (account: string, data: { date: string; allocations: PendingAllocation[] }) =>
-      request<AccountCheckItem[]>(`/investments/account-check/${encodeURIComponent(account)}/assign`, {
-        method: 'POST',
-        body: JSON.stringify(data),
-      }),
     history: (type?: InvestmentType) =>
       request<PortfolioHistoryPoint[]>(`/investments/history${type ? `?type=${type}` : ''}`),
     historyFor: (id: number) => request<PortfolioHistoryPoint[]>(`/investments/${id}/history`),
     market: () => request<MarketOverview>('/investments/market'),
-    syncMarket: (id: number, force = false) => request<MarketSyncResult>(`/investments/${id}/sync-market${force ? '?force=true' : ''}`, { method: 'POST' }),
+    syncMarket: (id: number) => request<MarketSyncResult>(`/investments/${id}/sync-market`, { method: 'POST' }),
     summary: () => request<PortfolioSummary>('/investments/summary'),
     composition: () => request<PortfolioCompositionItem[]>('/investments/composition'),
   },

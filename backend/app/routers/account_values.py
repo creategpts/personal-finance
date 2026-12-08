@@ -25,13 +25,14 @@ def _live_balance(db: Session, category: models.Category) -> float:
 @router.get("/latest", response_model=schemas.AccountSnapshot | None)
 def latest(db: Session = Depends(get_db)):
     accounts = db.query(models.Category).filter(models.Category.type.in_(models.ACCOUNT_TYPES)).all()
-    portfolio_account = db.get(models.Setting, "investment_destination_account")
-    portfolio_name = portfolio_account.value if portfolio_account else None
+    holdings: dict[str, list[models.Investment]] = {}
+    for inv in db.query(models.Investment).filter(models.Investment.account.isnot(None)):
+        holdings.setdefault(inv.account, []).append(inv)
 
     def amount(c: models.Category) -> float:
-        # la cuenta de la cartera vale lo que valen hoy sus fondos, no lo apuntado hasta la última revalorización mensual
-        if c.name == portfolio_name:
-            stats = [investment_logic.holding_stats_for(inv) for inv in db.query(models.Investment).all()]
+        # una cuenta con inversiones vale lo que valen hoy las suyas, no lo apuntado hasta la última revalorización mensual
+        if c.name in holdings:
+            stats = [investment_logic.holding_stats_for(inv) for inv in holdings[c.name]]
             return investment_logic.portfolio_summary(stats)["valor_actual"]
         return _live_balance(db, c)
 

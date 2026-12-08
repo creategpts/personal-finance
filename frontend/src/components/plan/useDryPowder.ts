@@ -23,9 +23,3 @@ export function useDryPowder() {
 
   return { phaseIndex, phase, shots, planned, remaining, members, drawdown, peak, signal, liquidity: market?.liquidity ?? null }
 }
-
-export function splitSavings(savings: number, reserve: number, powder: number) {
-  const r = Math.min(Math.max(0, savings), reserve)
-  const p = Math.min(savings - r, powder)
-  return { reserve: r, powder: p, free: savings - r - p }
-}

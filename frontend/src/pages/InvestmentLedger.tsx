@@ -146,16 +146,6 @@ export default function InvestmentLedger() {
     navigate('/inversion')
   }
 
-  async function handleRefreshPrice() {
-    if (!investment) return
-    const result = await api.investments.refreshPrice(investment.id)
-    if (!result.ok) {
-      alert(result.error ?? 'No se pudo actualizar el precio')
-      return
-    }
-    await queryClient.invalidateQueries()
-  }
-
   async function handleAddTransaction(data: InvestmentTransactionInput) {
     if (!investment) return
     await api.investments.addTransaction(investment.id, data)
@@ -188,6 +178,7 @@ export default function InvestmentLedger() {
   if (!investment) return null
 
   const lumpSum = investment.type === 'seguros'
+  const editable = !investment.synced
   const sorted = [...investment.transactions].sort((a, b) => b.date.localeCompare(a.date))
   const blur = hideAmounts ? 'select-none blur-sm' : ''
   const gainColor = investment.stats.plusvalia < 0 ? 'text-red-600' : 'text-emerald-600'
@@ -220,31 +211,35 @@ export default function InvestmentLedger() {
                 {sorted.map((tx) => (
                   <li
                     key={tx.id}
-                    onClick={() => setEditingTx(tx)}
-                    className="flex cursor-pointer items-center justify-between gap-2 rounded px-2 py-1 hover:bg-surface2"
+                    onClick={editable ? () => setEditingTx(tx) : undefined}
+                    className={`flex items-center justify-between gap-2 rounded px-2 py-1 ${editable ? 'cursor-pointer hover:bg-surface2' : ''}`}
                   >
                     <span className="text-muted">
                       {tx.date} ·{' '}
-                      {lumpSum
-                        ? tx.kind === 'adjustment'
-                          ? 'Ajuste de valor'
-                          : tx.amount >= 0
-                            ? 'Aportación'
-                            : 'Retirada'
-                        : `${tx.units > 0 ? '+' : ''}${tx.units.toLocaleString('es-ES', { maximumFractionDigits: 3 })} participaciones`}{' '}
+                      {tx.kind === 'fee'
+                        ? 'Comisión'
+                        : lumpSum
+                          ? tx.kind === 'adjustment'
+                            ? 'Ajuste de valor'
+                            : tx.amount >= 0
+                              ? 'Aportación'
+                              : 'Retirada'
+                          : `${tx.units > 0 ? '+' : ''}${tx.units.toLocaleString('es-ES', { maximumFractionDigits: 3 })} participaciones`}{' '}
                       · <Money value={tx.amount} />
                       {tx.note ? ` · ${tx.note}` : ''}
                     </span>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        handleRemoveTransaction(tx.id)
-                      }}
-                      className="shrink-0 text-faint hover:text-red-600"
-                    >
-                      <TrashIcon />
-                    </button>
+                    {editable && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          handleRemoveTransaction(tx.id)
+                        }}
+                        className="shrink-0 text-faint hover:text-red-600"
+                      >
+                        <TrashIcon />
+                      </button>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -300,7 +295,7 @@ export default function InvestmentLedger() {
               {investment.stats.rentabilidad.toFixed(2)}%
             </Fact>
           </div>
-          {lumpSum && (
+          {lumpSum && editable && (
             <div className="mt-5 border-t border-line pt-4">
               <BalanceForm investment={investment} onAdd={handleAddTransaction} />
             </div>
@@ -316,7 +311,6 @@ export default function InvestmentLedger() {
           onClose={() => setEditingInvestment(false)}
           onSave={handleSaveInvestment}
           onDelete={handleDeleteInvestment}
-          onRefreshPrice={investment.ft_symbol || investment.isin ? handleRefreshPrice : undefined}
         />
       )}
 

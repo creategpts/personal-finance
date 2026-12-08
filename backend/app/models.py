@@ -188,6 +188,10 @@ class Investment(Base):
     # scrape current_price on demand. Null = price is set manually only.
     ft_symbol = Column(String, nullable=True)
     info_url = Column(String, nullable=True)  # enlace externo (p. ej. investing.com) puesto a mano
+    # MyInvestor's own cost of the current position (initialInvestment), set by its sync. It
+    # carries the original cost across traspasos, which replaying orders at their day's value
+    # can't. When set, it is the capital invertido; null = derive it from the transactions.
+    cost_basis = Column(Float, nullable=True)
     active = Column(Boolean, nullable=False, default=True)
 
     transactions = relationship(

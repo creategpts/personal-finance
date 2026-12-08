@@ -42,6 +42,7 @@ docker compose run --rm app python -m app.seed_mock
 ```bash
 docker compose run --rm app python test_goals.py
 docker compose run --rm app python test_investments.py
+docker compose run --rm app python test_myinvestor.py
 ```
 
 ## Backup

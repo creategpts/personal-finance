@@ -6,7 +6,6 @@ import { api } from '../../api'
 import { fmtEur0, todayIso } from './format'
 import { Amount } from './ui'
 
-const MATERIALITY = 20 // € — igual que PendingAssignmentCard
 const STALE_PRICE_DAYS = 7
 
 // Solo aparece si hay algo que hacer: cada aviso lleva a donde se resuelve.
@@ -14,7 +13,6 @@ export default function Attention({ hide }: { hide: boolean }) {
   const today = todayIso()
   const now = new Date()
   const { data: movements = [] } = useQuery({ queryKey: ['movements', null], queryFn: () => api.movements.list({}) })
-  const { data: accountCheck = [] } = useQuery({ queryKey: ['investments-account-check'], queryFn: () => api.investments.accountCheck() })
   const { data: investments = [] } = useQuery({ queryKey: ['investments'], queryFn: () => api.investments.list() })
   const { data: budget } = useQuery({
     queryKey: ['budgets', now.getFullYear(), now.getMonth() + 1],
@@ -22,9 +20,8 @@ export default function Attention({ hide }: { hide: boolean }) {
   })
 
   const overdue = movements.filter((m) => m.status === 'Plan' && m.date <= today)
-  const unassigned = accountCheck.filter((a) => a.difference > MATERIALITY)
   const staleCutoff = Date.now() - STALE_PRICE_DAYS * 86_400_000
-  const stale = investments.filter((i) => i.active && i.ft_symbol && (!i.price_updated_at || new Date(i.price_updated_at).getTime() < staleCutoff))
+  const stale = investments.filter((i) => i.active && i.synced && (!i.price_updated_at || new Date(i.price_updated_at).getTime() < staleCutoff))
 
   const items: { key: string; to: string; text: ReactNode }[] = []
   if (overdue.length)
@@ -38,22 +35,12 @@ export default function Attention({ hide }: { hide: boolean }) {
         </>
       ),
     })
-  if (unassigned.length)
-    items.push({
-      key: 'unassigned',
-      to: '/inversion',
-      text: (
-        <>
-          <Amount hide={hide}>{fmtEur0(unassigned.reduce((s, a) => s + a.difference, 0))}</Amount> de inversión sin asignar
-        </>
-      ),
-    })
   if (budget && budget.length === 0) items.push({ key: 'budget', to: '/planificacion', text: 'Este mes no tiene presupuesto' })
   if (stale.length)
     items.push({
       key: 'prices',
       to: '/inversion',
-      text: `${stale.length} ${stale.length === 1 ? 'precio' : 'precios'} sin actualizar desde hace más de ${STALE_PRICE_DAYS} días`,
+      text: `MyInvestor sin sincronizar desde hace más de ${STALE_PRICE_DAYS} días`,
     })
 
   if (items.length === 0) return null

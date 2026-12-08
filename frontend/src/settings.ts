@@ -11,6 +11,7 @@ export interface Settings {
   default_destination: string // Category.name preselected as Destino in a new movement ('' = first available)
   liquidity_account: string // Cuenta (Ahorro) whose balance minus emergency_fund is the pull for buying dips ('' = none)
   emergency_fund: string // € of that account reserved and never touched
+  dry_powder_account: string // Cuenta holding the pólvora seca (money not yet redeemed, e.g. a savings insurance) ('' = none)
   investment_destination_account: string // Cuenta they land in
   investment_reval_category: string // Categoría de ingreso que origina el movimiento mensual de revalorización
   investment_deval_category: string // Categoría de gasto que recibe el de devaluación
@@ -24,6 +25,7 @@ const DEFAULTS: Settings = {
   default_destination: '',
   liquidity_account: '',
   emergency_fund: '0',
+  dry_powder_account: '',
   investment_destination_account: '',
   investment_reval_category: '',
   investment_deval_category: '',

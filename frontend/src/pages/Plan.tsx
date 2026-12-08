@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, type Investment, type PlanData } from '../api'
 import InversionAjustes from '../components/InversionAjustes'
+import InversionOportunidades from '../components/InversionOportunidades'
+import { useHideAmounts } from '../hideAmounts'
 import { COLOR_CRITICAL, fmtEur0, fmtNum, isoDate } from '../components/inicio/format'
 import { Card } from '../components/plan/fields'
 import PhasesEditor, { PhaseTimeline } from '../components/plan/PhasesEditor'
@@ -21,6 +23,7 @@ function defaultPlan(investments: Investment[], emergencyFund: number): PlanData
 export default function Plan() {
   const queryClient = useQueryClient()
   const settings = useSettings()
+  const hideAmounts = useHideAmounts()
   const { data: current, isLoading } = useQuery({ queryKey: ['plan'], queryFn: () => api.plan.current() })
   const { data: versions = [] } = useQuery({ queryKey: ['plan-versions'], queryFn: () => api.plan.versions() })
   const { data: allInvestments = [] } = useQuery({ queryKey: ['investments'], queryFn: () => api.investments.list() })
@@ -72,6 +75,8 @@ export default function Plan() {
           {current ? ` · v${versions.length} vigente` : ' · sin guardar'}
         </p>
       </PageHeader>
+
+      <InversionOportunidades hideAmounts={hideAmounts} />
 
       <div className="grid gap-3.5 xl:grid-cols-[minmax(0,4fr)_minmax(0,8fr)]">
         <InversionAjustes

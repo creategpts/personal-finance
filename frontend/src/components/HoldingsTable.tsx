@@ -11,6 +11,7 @@ export default function HoldingsTable({
   showWeights,
   showUnits = true,
   brief = false,
+  showAvgCost = !brief,
   hideAmounts,
   funds,
 }: {
@@ -20,6 +21,7 @@ export default function HoldingsTable({
   showWeights?: boolean // Peso objetivo / actual, the latter relative to this table only
   showUnits?: boolean // Participaciones column (ignored for lump-sum holdings, which have no units)
   brief?: boolean
+  showAvgCost?: boolean
   hideAmounts: boolean
   funds?: MarketFund[]
 }) {
@@ -28,6 +30,7 @@ export default function HoldingsTable({
   const totalValor = holdings.filter((inv) => inv.active).reduce((sum, inv) => sum + inv.stats.valor_actual, 0)
   const actualWeight = (inv: Investment) => (inv.active && totalValor > 0 ? `${((inv.stats.valor_actual / totalValor) * 100).toFixed(1)}%` : '—')
   const targetWeight = (inv: Investment) => `${inv.target_weight.toLocaleString('es-ES', { maximumFractionDigits: 1 })}%`
+  const showFees = holdings.some((inv) => inv.stats.comisiones > 0)
   const sorted = [...holdings].sort((a, b) => b.stats.valor_actual - a.stats.valor_actual)
   const [reference, setReference] = useState<RefKey>(() => {
     const saved = stored<string>('dip_reference', 'all_time_high')
@@ -68,11 +71,11 @@ export default function HoldingsTable({
             <th>Nombre</th>
             {!lumpSum && showUnits && <th className="text-right">Participaciones</th>}
             <th className="text-right">Total {lumpSum ? 'aportado' : 'invertido'}</th>
-            {!lumpSum && !brief && <th className="text-right">Precio medio</th>}
+            {!lumpSum && showAvgCost && <th className="text-right">Precio medio</th>}
             {!lumpSum && !brief && <th className="text-right">Valor liquidativo</th>}
+            {showFees && <th className="text-right">Comisiones</th>}
             <th className="text-right">Valor de mercado</th>
-            {showWeights && <th className="text-right">Peso objetivo</th>}
-            {showWeights && <th className="text-right">Peso actual</th>}
+            {showWeights && <th className="text-right">Peso · objetivo</th>}
             {!brief && <th className="text-right">Plusvalía</th>}
             <th className="text-right">Rentabilidad</th>
             {market && <th className="whitespace-nowrap text-right">Caída</th>}
@@ -90,7 +93,7 @@ export default function HoldingsTable({
               <td className="text-right">
                 <Money value={inv.stats.total_invertido} className={blur} />
               </td>
-              {!lumpSum && !brief && (
+              {!lumpSum && showAvgCost && (
                 <td className="text-right">
                   <Money value={inv.stats.avg_cost} className={blur} />
                 </td>
@@ -101,11 +104,19 @@ export default function HoldingsTable({
                   <DayChange fund={market?.get(inv.id)} />
                 </td>
               )}
+              {showFees && (
+                <td className="text-right text-muted">
+                  {inv.stats.comisiones > 0 ? <Money value={inv.stats.comisiones} className={blur} /> : '—'}
+                </td>
+              )}
               <td className="text-right">
                 <Money value={inv.stats.valor_actual} className={blur} />
               </td>
-              {showWeights && <td className="text-right num">{targetWeight(inv)}</td>}
-              {showWeights && <td className="text-right num">{actualWeight(inv)}</td>}
+              {showWeights && (
+                <td className="text-right">
+                  <WeightBar actual={inv.active && totalValor > 0 ? (inv.stats.valor_actual / totalValor) * 100 : null} target={inv.target_weight} />
+                </td>
+              )}
               {!brief && (
                 <td className={`text-right ${inv.stats.plusvalia < 0 ? 'text-red-600' : 'text-emerald-600'}`}>
                   <Money value={inv.stats.plusvalia} className={blur} />
@@ -113,6 +124,7 @@ export default function HoldingsTable({
               )}
               <td className={`text-right font-medium ${inv.stats.rentabilidad < 0 ? 'text-red-600' : 'text-emerald-600'}`}>
                 {inv.stats.rentabilidad.toFixed(2)}%
+                {brief && <Money value={inv.stats.plusvalia} className={`block text-[11px] font-normal ${blur}`} />}
               </td>
               {market && <td className="num whitespace-nowrap text-right font-semibold text-fg">{fall(inv) == null ? '—' : `−${fall(inv)!.toFixed(1)} %`}</td>}
             </tr>
@@ -179,6 +191,23 @@ function DayChange({ fund }: { fund: MarketFund | undefined }) {
     <div className={`num text-[11px] ${change < 0 ? 'text-red-600' : 'text-emerald-600'}`}>
       {change > 0 ? '+' : ''}
       {change.toFixed(2)} % día
+    </div>
+  )
+}
+
+function WeightBar({ actual, target }: { actual: number | null; target: number }) {
+  const off = actual == null ? 0 : actual - target
+  const tone = target === 0 || Math.abs(off) < 2 ? 'text-fg' : off > 0 ? 'text-amber-500' : 'text-sky-500'
+  return (
+    <div className="ml-auto flex w-32 flex-col items-end gap-1">
+      <span className="num whitespace-nowrap">
+        <span className={tone}>{actual == null ? '—' : `${actual.toFixed(1)} %`}</span>
+        <span className="text-faint"> · {target.toLocaleString('es-ES', { maximumFractionDigits: 1 })} %</span>
+      </span>
+      <div className="relative h-1 w-full rounded-full bg-surface2">
+        <div className="absolute inset-y-0 left-0 rounded-full bg-muted" style={{ width: `${Math.min(100, actual ?? 0)}%` }} />
+        {target > 0 && <div className="absolute -top-0.5 h-2 w-0.5 bg-fg" style={{ left: `${Math.min(100, target)}%` }} />}
+      </div>
     </div>
   )
 }

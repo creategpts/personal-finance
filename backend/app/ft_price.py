@@ -42,18 +42,6 @@ def search_symbol(isin: str) -> str | None:
     return found[0]["symbol"] if found else None
 
 
-def lookup_isin(isin: str) -> tuple[str, float]:
-    """(símbolo, precio en EUR) de un ISIN: prueba ISIN:EUR y, si FT no lo tiene, el que devuelva su buscador."""
-    symbol = f"{isin}:EUR"
-    try:
-        return symbol, fetch_ft_price_eur(symbol)
-    except Exception:
-        found = search_symbol(isin)
-        if not found or found == symbol:
-            raise
-        return found, fetch_ft_price_eur(found)
-
-
 def fetch_ft_price(symbol: str) -> float:
     resp = requests.get(FT_URL.format(symbol=symbol), headers=_HEADERS, timeout=10)
     resp.raise_for_status()
@@ -139,12 +127,6 @@ def fetch_fx_history(currency: str, start: date, end: date) -> list[tuple[date, 
     if not m:
         raise ValueError(f"No se encontró el id interno FT para EUR{currency}")
     return _ajax_history(m.group(1), start, end)
-
-
-def fetch_ft_price_eur(symbol: str) -> float:
-    price = fetch_ft_price(symbol)
-    currency = currency_of(symbol)
-    return price if currency == "EUR" else price / fetch_fx_rate(currency)
 
 
 def fetch_ft_history_eur(symbol: str, start: date, end: date) -> list[tuple[date, float]]:

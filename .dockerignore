@@ -11,3 +11,6 @@ data
 .git
 .claude
 Life Track.app
+# Local secrets (DB url, MyInvestor credentials) never go into the image
+backend/.env
+backend/.env.*

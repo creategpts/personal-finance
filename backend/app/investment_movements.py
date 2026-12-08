@@ -1,8 +1,8 @@
 """Movimiento mensual automático de revalorización del Panel de inversión:
 "Revalorización mm/aaaa" lleva a la cuenta de destino (Ajustes) la plusvalía de toda la cartera: la diferencia
 entre su "Valor actual" y su capital invertido, menos lo ya anotado como Revalorización/Devaluación en esa cuenta.
-Las aportaciones NO se generan: son Movimientos que registra el usuario y el panel los ofrece para asignar a
-fondos (account-check), así que la revalorización no depende de ellos.
+Las aportaciones a fondos las escribe el sync de MyInvestor; la revalorización no depende de los Movimientos
+de aportación que registre el usuario.
 Va fechado el día 29 (o el último del mes), desde la fecha de inicio de Ajustes, y se localiza por su concepto."""
 
 import calendar
@@ -34,10 +34,14 @@ def _upsert(db: Session, concept: str, year: int, month: int, plan) -> None:
         db.add(movement)
 
 
-def _portfolio_value_on(db: Session, d: date, today: date) -> float:
-    """Valor de toda la cartera el día d: lo mismo que suma el "Valor actual" del panel."""
+def _holdings_of(db: Session, account: str):
+    return db.query(models.Investment).filter(models.Investment.account == account)
+
+
+def _portfolio_value_on(db: Session, account: str, d: date, today: date) -> float:
+    """Valor el día d de las inversiones de `account`: lo mismo que suma el panel para ellas."""
     total = 0.0
-    for inv in db.query(models.Investment):
+    for inv in _holdings_of(db, account):
         prices = {h.date: h.price for h in inv.price_history}
         prices.update({s.date: s.price for s in inv.snapshots})  # lecturas propias mandan sobre el histórico
         kind = "balance" if inv.type == "seguros" else "fund"
@@ -45,10 +49,13 @@ def _portfolio_value_on(db: Session, d: date, today: date) -> float:
     return total
 
 
-def _portfolio_invested_on(db: Session, d: date) -> float:
-    """Capital invertido de toda la cartera el día d (coste medio de lo que se tiene)."""
+def _portfolio_invested_on(db: Session, account: str, d: date) -> float:
+    """Capital invertido el día d de las inversiones de `account` (coste medio de lo que se tiene). Hoy,
+    el mismo que muestra el panel (incluye el coste de MyInvestor); antes, reconstruido de las operaciones."""
+    if d >= date.today():
+        return sum(investment_logic.holding_stats_for(inv)["total_invertido"] for inv in _holdings_of(db, account))
     total = 0.0
-    for inv in db.query(models.Investment):
+    for inv in _holdings_of(db, account):
         kind = "balance" if inv.type == "seguros" else "fund"
         invertido, _ = investment_logic.value_at([(kind, inv.transactions, [])], d)
         total += invertido
@@ -89,7 +96,7 @@ def sync_revalorization(db: Session, year: int, month: int) -> None:
     if first is None or end < first:  # antes de empezar a contar: nada que reflejar
         _upsert(db, concept, year, month, None)
         return
-    plusvalia = _portfolio_value_on(db, end, today) - _portfolio_invested_on(db, end)
+    plusvalia = _portfolio_value_on(db, account, end, today) - _portfolio_invested_on(db, account, end)
     delta = plusvalia - _adjustments_without(db, account, month_end, concept)
     _upsert(db, concept, year, month, investment_logic.revalorization_movement(delta, reval_cat, deval_cat, account))
 
@@ -102,7 +109,12 @@ def _months_from(year: int, month: int, today: date):
 
 def sync_month(db: Session, year: int, month: int) -> None:
     """Llamar tras db.flush(): las consultas no ven cambios sin volcar (la sesión no hace autoflush).
-    Cada revalorización depende de las anteriores, así que se rehacen también los meses siguientes."""
+    Cada revalorización depende de las anteriores, así que se rehacen también los meses siguientes.
+    Empieza como pronto en la fecha de inicio de Ajustes: antes no hay revalorización que rehacer."""
+    start = _settings(db).get("investment_tracking_start")
+    if start:
+        tracking = date.fromisoformat(start)
+        year, month = max((year, month), (tracking.year, tracking.month))
     for y, m in _months_from(year, month, date.today()):
         sync_revalorization(db, y, m)
         db.flush()

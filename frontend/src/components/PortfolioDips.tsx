@@ -81,8 +81,9 @@ export default function PortfolioDips({ hideAmounts, status }: { hideAmounts: bo
               })}
           </ul>
         )}
-        <span className="num ml-auto text-lg font-semibold text-fg" title={dd != null ? `Caída del índice de la fase desde su máximo del ${day(peak.date)}` : undefined}>
-          {dd == null ? '—' : `−${dd.toFixed(1)} %`}
+        <span className="ml-auto flex items-baseline gap-2 text-xs text-muted" title={dd != null ? `Caída del índice de la fase desde su máximo del ${day(peak.date)}` : undefined}>
+          Caída actual
+          <span className="num text-lg font-semibold text-fg">{dd == null ? '—' : `−${dd.toFixed(1)} %`}</span>
         </span>
       </div>
 

@@ -216,7 +216,7 @@ class InvestmentTransactionBase(BaseModel):
     date: date_type
     units: float  # positive = aportación/compra, negative = venta; unused (0) for lump-sum holdings
     amount: float  # positive = dinero entrante, negative = dinero saliente
-    kind: str = "flow"  # "flow" (aportación/venta), "adjustment" (ajuste de valor, lump-sum only)
+    kind: str = "flow"  # "flow" (aportación/venta), "adjustment" (ajuste de valor, lump-sum only), "fee" (comisión, from syncs)
     note: str | None = None
 
 
@@ -263,6 +263,7 @@ class InvestmentStats(BaseModel):
     units_held: float
     avg_cost: float
     total_invertido: float
+    comisiones: float = 0.0
     valor_actual: float
     plusvalia: float
     rentabilidad: float
@@ -272,6 +273,7 @@ class InvestmentOut(InvestmentBase):
     id: int
     current_price: float
     price_updated_at: datetime | None = None
+    synced: bool = False  # fondo de MyInvestor: aportaciones y precio solo los escribe su sync
     transactions: list[InvestmentTransactionOut]
     stats: InvestmentStats
 
@@ -290,13 +292,6 @@ class PortfolioCompositionItem(BaseModel):
     valor_actual: float
     weight_real: float
     weight_target: float
-
-
-class PriceRefreshResult(BaseModel):
-    investment_id: int
-    ok: bool
-    price: float | None = None
-    error: str | None = None
 
 
 class MarketSyncResult(BaseModel):
@@ -340,35 +335,10 @@ class FxRate(BaseModel):
     rate: float  # unidades de `currency` por 1 EUR
 
 
-class PriceLookupResult(BaseModel):
-    ok: bool
-    price: float | None = None
-    symbol: str | None = None  # símbolo FT resuelto, p. ej. "IE00BDZVHT63:USD"
-    error: str | None = None
-
-
 class PortfolioHistoryPoint(BaseModel):
     date: str
     total_invertido: float
     valor_actual: float
-
-
-class AccountCheckItem(BaseModel):
-    account: str
-    net_moved: float
-    contributed: float
-    difference: float
-
-
-class PendingAllocation(BaseModel):
-    investment_id: int
-    amount: float  # positive = aportación a esa holding
-    price: float | None = None  # required for fund-style holdings; ignored for lump-sum (seguros)
-
-
-class AssignPendingRequest(BaseModel):
-    date: date_type
-    allocations: list[PendingAllocation]
 
 
 class PlanDip(BaseModel):
@@ -447,3 +417,32 @@ class DipShotOut(DipShotIn):
     model_config = ConfigDict(from_attributes=True)
     id: int
     created_at: datetime
+
+
+# ---- MyInvestor sync ----
+class MyInvestorSyncRequest(BaseModel):
+    process_id: str | None = None  # second step, when MyInvestor asked for an SMS code
+    code: str | None = None
+
+
+class MyInvestorSyncSummary(BaseModel):
+    funds: int
+    created: list[str]
+    rebuilt: int
+    prices: int
+    mismatches: list[str]
+
+
+class MyInvestorSyncResult(BaseModel):
+    status: str  # ok | code | invalid_credentials | invalid_code | captcha | error
+    process_id: str | None = None
+    message: str = ""
+    summary: MyInvestorSyncSummary | None = None
+
+
+class SyncResult(BaseModel):
+    """Result of a sync with no login step (Kraken)."""
+
+    status: str  # ok | error
+    message: str = ""
+    summary: MyInvestorSyncSummary | None = None

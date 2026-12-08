@@ -8,12 +8,17 @@ import calendar
 from datetime import date
 
 
-def holding_stats(current_price: float, transactions) -> dict:
-    """transactions: iterable of objects with .units and .amount, oldest first."""
+def holding_stats(current_price: float, transactions, cost_basis: float | None = None) -> dict:
+    """transactions: iterable of objects with .units and .amount, oldest first.
+    cost_basis (MyInvestor's cost of the position) overrides the replayed average cost.
+    kind="fee" transactions (units 0) are commissions: outside the cost, but a loss in plusvalía."""
     units_held = 0.0
     avg_cost = 0.0
+    comisiones = 0.0
     for t in transactions:
-        if t.units > 0:
+        if getattr(t, "kind", "flow") == "fee":
+            comisiones += t.amount
+        elif t.units > 0:
             cost_before = avg_cost * units_held
             units_held += t.units
             avg_cost = (cost_before + t.amount) / units_held if units_held > 0 else 0.0
@@ -23,15 +28,19 @@ def holding_stats(current_price: float, transactions) -> dict:
                 units_held = 0.0
                 avg_cost = 0.0
 
+    if cost_basis is not None and units_held > 0:
+        avg_cost = cost_basis / units_held
     total_invertido = avg_cost * units_held
     valor_actual = current_price * units_held
-    plusvalia = valor_actual - total_invertido
-    rentabilidad = (plusvalia / total_invertido * 100) if total_invertido > 0 else 0.0
+    plusvalia = valor_actual - total_invertido - comisiones
+    paid = total_invertido + comisiones
+    rentabilidad = (plusvalia / paid * 100) if paid > 0 else 0.0
 
     return {
         "units_held": units_held,
         "avg_cost": avg_cost,
         "total_invertido": total_invertido,
+        "comisiones": comisiones,
         "valor_actual": valor_actual,
         "plusvalia": plusvalia,
         "rentabilidad": rentabilidad,
@@ -66,7 +75,7 @@ def holding_stats_balance(transactions) -> dict:
 def holding_stats_for(investment) -> dict:
     if investment.type == "seguros":
         return holding_stats_balance(investment.transactions)
-    return holding_stats(investment.current_price, investment.transactions)
+    return holding_stats(investment.current_price, investment.transactions, investment.cost_basis)
 
 
 MOVEMENT_DAY = 29
@@ -100,20 +109,13 @@ def revalorization_movement(delta: float, reval_category: str, deval_category: s
     return (reval_category, account, delta) if delta > 0 else (account, deval_category, -delta)
 
 
-def allocation_matches(pending: float, allocated: float, tolerance: float = 0.01) -> bool:
-    """Whether a pending-assignment split accounts for the full pending amount,
-    within rounding tolerance (splitting cents across holdings can leave a 0.01
-    residual)."""
-    return abs(allocated - pending) <= tolerance
-
-
 def portfolio_summary(stats_list: list[dict]) -> dict:
     # a holding with no known total_invertido (e.g. lump-sum where flow vs
     # adjustment hasn't been sorted out yet) counts its full valor_actual as
     # invertido here, so it doesn't drag the portfolio-wide rentabilidad up
     # artificially. Stops applying on its own once that holding gets a real
     # total_invertido.
-    total_invertido = sum(s["total_invertido"] or s["valor_actual"] for s in stats_list)
+    total_invertido = sum((s["total_invertido"] or s["valor_actual"]) + s.get("comisiones", 0.0) for s in stats_list)
     valor_actual = sum(s["valor_actual"] for s in stats_list)
     plusvalia = valor_actual - total_invertido
     rentabilidad = (plusvalia / total_invertido * 100) if total_invertido > 0 else 0.0

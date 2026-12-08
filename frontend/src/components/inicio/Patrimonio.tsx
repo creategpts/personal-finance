@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { api, type InvestmentType } from '../../api'
 import { INVESTMENT_TYPE_COLORS, INVESTMENT_TYPE_LABELS } from '../../investmentColors'
 import { useSettings } from '../../settings'
-import { splitSavings, useDryPowder } from '../plan/useDryPowder'
+import { useDryPowder } from '../plan/useDryPowder'
 import { COLOR_CRITICAL, COLOR_GOOD, fmtEur, fmtEur0, fmtPct } from './format'
 import { Amount } from './ui'
 
@@ -31,9 +31,15 @@ export function usePatrimonio() {
     .reduce((s, c) => s + (snapshot?.items.find((i) => i.category === c.name)?.amount ?? 0), 0)
 
   const settings = useSettings()
-  const { phaseIndex, phase, planned } = useDryPowder()
+  const { phase } = useDryPowder()
   const reserveTarget = Number(settings.emergency_fund) || 0
-  const split = splitSavings(ahorro, reserveTarget, planned)
+  const powderAccount = settings.dry_powder_account
+  const reserve = Math.min(Math.max(0, ahorro), reserveTarget)
+  const split = {
+    reserve,
+    powder: powderAccount ? (snapshot?.items.find((i) => i.category === powderAccount)?.amount ?? 0) : 0,
+    free: ahorro - reserve,
+  }
 
   const { liquidity, invested } = useMemo(() => {
     const byId = new Map(investments.map((i) => [i.id, i]))
@@ -70,7 +76,7 @@ export function usePatrimonio() {
         color: LIQUIDITY_COLORS.powder,
         amount: split.powder,
         plusvalia: null,
-        note: phase && phase.dry_powder > 0 ? `pendiente de disparar · de ${fmtEur0(phase.dry_powder)} en fase ${(phaseIndex ?? 0) + 1}` : 'sin pólvora en la fase activa',
+        note: `en ${powderAccount}, sin rescatar`,
       },
       {
         key: 'free',
@@ -85,7 +91,7 @@ export function usePatrimonio() {
       liquidity: liquiditySlices.filter((s) => s.amount > 0.5),
       invested: [...byType.values()].sort((a, b) => b.amount - a.amount),
     }
-  }, [investments, composition, split.reserve, split.powder, split.free, reserveTarget, phase, phaseIndex])
+  }, [investments, composition, split.reserve, split.powder, split.free, reserveTarget, phase, powderAccount])
 
   const total = [...liquidity, ...invested].reduce((s, x) => s + x.amount, 0)
   return { liquidity, invested, total }
@@ -120,7 +126,7 @@ function SliceRow({ s, total, hide }: { s: Slice; total: number; hide: boolean }
       <span className={CELL}>
         <Amount hide={hide}>{fmtEur(s.amount)}</Amount>
       </span>
-      <span className={`${CELL} text-muted`}>{fmtPct((s.amount / total) * 100, 1)}</span>
+      <span className={`${CELL} text-muted`}>{s.key === 'reserve' ? <span className="text-faint">—</span> : fmtPct((s.amount / total) * 100, 1)}</span>
       <span className={CELL} style={{ color: s.plusvalia == null ? undefined : s.plusvalia >= 0 ? COLOR_GOOD : COLOR_CRITICAL }}>
         {s.plusvalia == null ? (
           <span className="text-faint">—</span>
@@ -150,7 +156,7 @@ export function Breakdown({ data, hide }: { data: PatrimonioData; hide: boolean 
         <span className="py-1 pl-3 text-right text-[10.5px] uppercase tracking-wider text-faint">Peso</span>
         <span className="py-1 pl-3 text-right text-[10.5px] uppercase tracking-wider text-faint">Plusvalía</span>
         {[...liquidity, ...invested].map((s) => (
-          <SliceRow key={s.key} s={s} total={total} hide={hide} />
+          <SliceRow key={s.key} s={s} total={total - (liquidity.find((l) => l.key === 'reserve')?.amount ?? 0)} hide={hide} />
         ))}
       </div>
     </>
