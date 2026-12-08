@@ -9,8 +9,11 @@ import CategorySpend from '../components/inicio/CategorySpend'
 import Kpis from '../components/inicio/Kpis'
 import PatrimonioPlan from '../components/inicio/PatrimonioPlan'
 import RecentMovements from '../components/inicio/RecentMovements'
+import SyncInbox from '../components/inicio/SyncInbox'
+import SyncButton, { type SyncReport } from '../components/SyncButton'
 import { type CrossFilter, monthSpan, previousRange } from '../components/inicio/format'
 import { useHideAmounts } from '../hideAmounts'
+import { PricesUpdatedAt } from '../marketSync'
 
 // Nuevo inicio de escritorio (en pruebas, convive con /): sin sidebar. Cada panel es la puerta a su sección
 // (Movimientos, Planificación, Inversión) y Configuración vive en el menú del avatar.
@@ -18,6 +21,7 @@ export default function InicioNuevo() {
   const hide = useHideAmounts()
   const [range, setRange] = useState({ from: '', to: '' })
   const [filter, setFilter] = useState<CrossFilter>(null)
+  const [report, setReport] = useState<SyncReport | null>(null)
   const ready = !!range.from && !!range.to
   const prev = ready ? previousRange(range.from, range.to) : null
   const month = ready && monthSpan(range.from, range.to) === 1 ? { year: Number(range.from.slice(0, 4)), month: Number(range.from.slice(5, 7)) } : null
@@ -44,11 +48,14 @@ export default function InicioNuevo() {
     <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-3.5">
       <PageHeader>
         <Attention hide={hide} />
-        <div className="ml-auto">
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <PricesUpdatedAt />
+          <SyncButton onDone={setReport} />
           <PeriodSelector onChange={(from, to) => setRange({ from, to })} />
         </div>
       </PageHeader>
 
+      <SyncInbox report={report} onDismiss={() => setReport(null)} categories={categories} hide={hide} />
       <Accounts hide={hide} />
       <Kpis summary={summary} prev={prevSummary} prevLabel={prev?.label ?? ''} hide={hide} filter={filter} onKpi={toggleKpi} />
 

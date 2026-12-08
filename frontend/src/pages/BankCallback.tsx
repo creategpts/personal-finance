@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { SignedIn, SignedOut } from '@neondatabase/auth/react/ui'
+import { authClient } from '../lib/auth-client'
 import { api } from '../api'
 
 const LOCAL_ORIGIN = 'http://localhost:5180'
@@ -38,14 +38,12 @@ export default function BankCallback() {
     window.location.replace(LOCAL_ORIGIN + window.location.pathname + window.location.search)
     return null
   }
-  return (
-    <>
-      <SignedIn>
-        <Complete />
-      </SignedIn>
-      <SignedOut>
-        <p className="p-6 text-center">Inicia sesión en la app y vuelve a conectar el banco.</p>
-      </SignedOut>
-    </>
-  )
+  return <AfterSession />
+}
+
+function AfterSession() {
+  const { data, isPending } = authClient.useSession()
+  if (isPending) return <p className="p-6 text-center">Comprobando sesión…</p>
+  if (!data) return <p className="p-6 text-center">Inicia sesión en la app y vuelve a conectar el banco.</p>
+  return <Complete />
 }

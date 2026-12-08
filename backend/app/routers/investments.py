@@ -3,7 +3,7 @@ from datetime import date, datetime, timedelta
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from .. import ft_price, investment_logic, investment_movements, models, schemas
+from .. import ft_price, investment_logic, models, schemas
 from ..database import get_db
 from .account_values import _live_balance
 
@@ -119,8 +119,6 @@ def update_investment(investment_id: int, payload: schemas.InvestmentUpdate, db:
         inv.current_price = payload.current_price
         inv.price_updated_at = datetime.utcnow()
         _record_snapshot(inv, payload.current_price)
-        db.flush()
-        investment_movements.sync_current_month_revalorization(db)  # un valor puesto a mano también mueve la revalorización
     db.commit()
     db.refresh(inv)
     return _serialize(inv)
@@ -129,14 +127,11 @@ def update_investment(investment_id: int, payload: schemas.InvestmentUpdate, db:
 @router.delete("/{investment_id}", status_code=204)
 def delete_investment(investment_id: int, db: Session = Depends(get_db)):
     inv = _get(db, investment_id)
-    first = min((t.date for t in inv.transactions), default=date.today())
     # bulk deletes: the ORM cascade removed thousands of price_history rows one by one (minutes on Neon)
     for child in (models.PriceHistory, models.PriceSnapshot, models.InvestmentTransaction):
         db.query(child).filter_by(investment_id=inv.id).delete(synchronize_session=False)
     db.expire(inv)
     db.delete(inv)
-    db.flush()
-    investment_movements.sync_month(db, first.year, first.month)
     db.commit()
 
 
@@ -149,8 +144,6 @@ def add_transaction(investment_id: int, payload: schemas.InvestmentTransactionCr
             date=payload.date, units=payload.units, amount=payload.amount, kind=payload.kind, note=payload.note
         )
     )
-    db.flush()
-    investment_movements.sync_month(db, payload.date.year, payload.date.month)
     db.commit()
     db.refresh(inv)
     return _serialize(inv)
@@ -165,15 +158,11 @@ def update_transaction(
     tx = db.get(models.InvestmentTransaction, transaction_id)
     if not tx or tx.investment_id != investment_id:
         raise HTTPException(status_code=404, detail="Transaction not found")
-    months = {(tx.date.year, tx.date.month), (payload.date.year, payload.date.month)}
     tx.date = payload.date
     tx.units = payload.units
     tx.amount = payload.amount
     tx.kind = payload.kind
     tx.note = payload.note
-    db.flush()
-    for year, month in months:
-        investment_movements.sync_month(db, year, month)
     db.commit()
     db.refresh(inv)
     return _serialize(inv)
@@ -186,10 +175,7 @@ def delete_transaction(investment_id: int, transaction_id: int, db: Session = De
     tx = db.get(models.InvestmentTransaction, transaction_id)
     if not tx or tx.investment_id != investment_id:
         raise HTTPException(status_code=404, detail="Transaction not found")
-    year, month = tx.date.year, tx.date.month
     db.delete(tx)
-    db.flush()
-    investment_movements.sync_month(db, year, month)
     db.commit()
     db.refresh(inv)
     return _serialize(inv)

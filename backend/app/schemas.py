@@ -469,10 +469,20 @@ class BankLinkOut(BaseModel):
     last_synced: date_type | None
 
 
+class BankAutoItem(BaseModel):
+    kind: str  # transfer | linked | rule
+    account: str
+    date: date_type
+    amount: float
+    text: str
+    movement: str
+
+
 class BankSyncResult(BaseModel):
     fetched: int
     pending: int
     errors: list[str]
+    auto: list[BankAutoItem]
 
 
 class BankPendingOut(BaseModel):

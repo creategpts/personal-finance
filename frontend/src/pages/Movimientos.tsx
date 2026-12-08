@@ -7,7 +7,6 @@ import MovementModal from '../components/MovementModal'
 import BulkEditModal, { type BulkOverrides } from '../components/BulkEditModal'
 import GroupModal from '../components/GroupModal'
 import CsvPreviewModal from '../components/CsvPreviewModal'
-import BankSyncButton from '../components/BankSyncButton'
 import Accounts from '../components/inicio/Accounts'
 import PageHeader from '../components/PageHeader'
 import Money from '../components/Money'
@@ -489,7 +488,6 @@ export default function Movimientos() {
     <div className="mx-auto flex w-full max-w-[1400px] flex-col md:h-full">
       <PageHeader crumbs={[{ label: 'Movimientos' }]}>
         <div className="ml-auto flex flex-wrap items-center gap-2">
-          <BankSyncButton />
           <PeriodSelector
           fullWidth="mobile"
           key={`${searchParams.get('from')}_${searchParams.get('to')}`}

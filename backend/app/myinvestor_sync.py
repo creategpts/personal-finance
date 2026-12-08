@@ -14,7 +14,7 @@ from datetime import date, datetime
 
 from sqlalchemy.orm import Session
 
-from . import investment_logic, investment_movements, models
+from . import investment_logic, models
 from .myinvestor_client import MyInvestorClient
 
 HISTORY_START = date(2018, 1, 1)  # MyInvestor opened in 2018; nothing older exists
@@ -127,10 +127,8 @@ def apply(db: Session, positions: list[dict], orders: list[dict], today: date, b
             db.add(by_isin[isin])
             created.append(by_isin[isin].name)
 
-    touched: list[date] = []
     for isin, flows in changes.items():
         inv = by_isin[isin]
-        touched += [d for d, _, _ in _flows(inv) + flows]
         for t in [t for t in inv.transactions if t.kind == "flow"]:
             inv.transactions.remove(t)
         for when, units, amount in flows:
@@ -156,9 +154,6 @@ def apply(db: Session, positions: list[dict], orders: list[dict], today: date, b
         if abs(units - shares) > UNITS_TOLERANCE:
             mismatches.append(f"{inv.name}: app {units:.4f} / MyInvestor {shares:.4f}")
 
-    db.flush()
-    start = min(touched, default=today)
-    investment_movements.sync_month(db, start.year, start.month)  # la plusvalía depende de lo aportado y del precio
     db.commit()
     return {
         "funds": len(synced_isins),

@@ -345,13 +345,10 @@ def test_delete_investment_removes_children():
 
 
 def test_each_account_only_counts_its_own_investments():
-    from app import investment_movements
     from app.routers.account_values import latest
 
     db = make_db()
-    db.add_all([models.Category(name="Kraken", type="inversion"), models.Category(name="Revalorización", type="income"), models.Category(name="Devaluación", type="expense")])
-    for k, v in {"investment_destination_account": "Fondos", "investment_reval_category": "Revalorización", "investment_deval_category": "Devaluación", "investment_tracking_start": "2026-01-01"}.items():
-        db.add(models.Setting(key=k, value=v))
+    db.add(models.Category(name="Kraken", type="inversion"))
     fund = db.query(models.Investment).filter_by(isin="IE00B03HD191").one()
     fund.current_price = 40.0  # 9 units, cost 300 -> value 360, +60
     crypto = db.query(models.Investment).filter_by(name="Cripto").one()
@@ -360,11 +357,6 @@ def test_each_account_only_counts_its_own_investments():
 
     values = {i.category: i.amount for i in latest(db).items}
     assert values["Fondos"] == 360.0 and values["Kraken"] == 500.0
-
-    investment_movements.sync_revalorization(db, TODAY.year, TODAY.month)
-    db.flush()
-    reval = db.query(models.Movement).filter(models.Movement.concept.like("Revalorización %")).one()
-    assert (reval.origin, reval.destination, round(reval.amount, 2)) == ("Revalorización", "Fondos", 60.0)  # crypto's +450 not booked into Fondos
 
 
 if __name__ == "__main__":

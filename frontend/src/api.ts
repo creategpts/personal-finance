@@ -426,6 +426,22 @@ export interface BankPending {
   match_label: string | null
 }
 
+export interface BankAutoItem {
+  kind: 'transfer' | 'linked' | 'rule'
+  account: string
+  date: string
+  amount: number
+  text: string
+  movement: string
+}
+
+export interface BankSyncResult {
+  fetched: number
+  pending: number
+  errors: string[]
+  auto: BankAutoItem[]
+}
+
 export type BankDecision = Pick<BankPending, 'id' | 'concept' | 'origin' | 'destination'> & {
   action: 'create' | 'link' | 'ignore'
   movement_id: number | null
@@ -534,7 +550,7 @@ export const api = {
     complete: (code: string, state: string) =>
       request<BankLink>('/banks/links/complete', { method: 'POST', body: JSON.stringify({ code, state }) }),
     removeLink: (id: number) => request<void>(`/banks/links/${id}`, { method: 'DELETE' }),
-    sync: () => request<{ fetched: number; pending: number; errors: string[] }>('/banks/sync', { method: 'POST' }),
+    sync: () => request<BankSyncResult>('/banks/sync', { method: 'POST' }),
     pending: () => request<BankPending[]>('/banks/pending'),
     decide: (decisions: BankDecision[]) =>
       request<{ applied: number }>('/banks/pending', { method: 'POST', body: JSON.stringify(decisions) }),

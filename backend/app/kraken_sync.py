@@ -26,7 +26,7 @@ from datetime import date, datetime
 import requests
 from sqlalchemy.orm import Session
 
-from . import investment_logic, investment_movements, models
+from . import investment_logic, models
 
 BASE_URL = "https://api.kraken.com"
 TIMEOUT = 30
@@ -224,10 +224,8 @@ def apply(db: Session, held: dict[str, float], ledger: list[dict], prices: dict[
             db.add(by_name[name])
             created.append(by_name[name].name)
 
-    touched: list[date] = [t.date for t in legacy.transactions] if legacy else []
     for name, new in changes.items():
         inv = by_name[name]
-        touched += [d for d, *_ in _flows(inv) + new]
         for t in [t for t in inv.transactions if t.kind in ("flow", "fee")]:
             inv.transactions.remove(t)
         for when, units, amount, kind in new:
@@ -245,8 +243,5 @@ def apply(db: Session, held: dict[str, float], ledger: list[dict], prices: dict[
         if abs(units - held.get(name, 0.0)) > UNITS_TOLERANCE:
             mismatches.append(f"{name}: app {units:.8f} / Kraken {held.get(name, 0.0):.8f}")
 
-    db.flush()
-    start = min(touched, default=today)
-    investment_movements.sync_month(db, start.year, start.month)  # la plusvalía depende de lo aportado y del precio
     db.commit()
     return {"funds": len(synced), "created": created, "rebuilt": len(changes), "prices": updated, "mismatches": mismatches}

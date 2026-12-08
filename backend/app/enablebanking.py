@@ -139,16 +139,19 @@ def sync(db: Session, client: EnableBankingClient, today: date) -> dict:
             continue
         link.last_synced = today
         db.commit()
+    auto = auto_resolve(db)
     pending = db.query(models.BankTransaction).filter(models.BankTransaction.status == "pending").count()
-    return {"fetched": fetched, "pending": pending, "errors": errors}
+    return {"fetched": fetched, "pending": pending, "errors": errors, "auto": auto}
 
 
 def text_key(text: str) -> str:
     return re.sub(r"[\W\d_]+", " ", text.lower()).strip()
 
 
-def _learned(db: Session) -> dict[tuple[str, str, bool], tuple[str, str]]:
-    """(account, text key, is income) -> (counterpart, concept) from the latest review."""
+def _learned(db: Session) -> dict[tuple[str, str, bool], tuple[str, str, bool]]:
+    """(account, text key, is income) -> (counterpart, concept, always the same counterpart)
+    from the latest review. A text sent to different places (your own name on transfers to
+    several accounts) is not consistent, so it's only ever a suggestion."""
     rows = (
         db.query(models.BankTransaction, models.Movement)
         .join(models.Movement, models.Movement.id == models.BankTransaction.movement_id)
@@ -156,11 +159,14 @@ def _learned(db: Session) -> dict[tuple[str, str, bool], tuple[str, str]]:
         .order_by(models.BankTransaction.id)
         .all()
     )
+    seen: dict[tuple[str, str, bool], set[str]] = {}
     learned = {}
     for tx, mov in rows:
         incoming = tx.amount > 0
         counterpart = mov.origin if incoming else mov.destination
-        learned[(tx.account, text_key(tx.text), incoming)] = (counterpart, mov.concept)
+        key = (tx.account, text_key(tx.text), incoming)
+        seen.setdefault(key, set()).add(counterpart)
+        learned[key] = (counterpart, mov.concept, len(seen[key]) == 1)
     return learned
 
 
@@ -172,23 +178,54 @@ def _fallback(db: Session, incoming: bool, account: str) -> str:
     return counts.most_common(1)[0][0] if counts else ""
 
 
-def pending(db: Session) -> list[dict]:
-    txs = (
+def _pending_txs(db: Session) -> list[models.BankTransaction]:
+    return (
         db.query(models.BankTransaction)
         .filter(models.BankTransaction.status == "pending")
         .order_by(models.BankTransaction.date, models.BankTransaction.id)
         .all()
     )
+
+
+def _linked_from(db: Session, account: str) -> set[int]:
+    """Movements already backing a bank line of this account. Per account: both legs of a
+    transfer between two linked banks rightly point at the same Movement."""
+    rows = db.query(models.BankTransaction.movement_id).filter(
+        models.BankTransaction.account == account, models.BankTransaction.movement_id.isnot(None)
+    )
+    return {m for (m,) in rows}
+
+
+def _candidates(db: Session, tx: models.BankTransaction, taken: set[int]) -> list[models.Movement]:
+    """Existing movements that may already record this bank line (typed by hand, a recurring
+    plan, or the other leg of a transfer between two linked banks), closest date first."""
+    side = models.Movement.destination if tx.amount > 0 else models.Movement.origin
+    rows = (
+        db.query(models.Movement)
+        .filter(
+            side == tx.account,
+            models.Movement.date.between(tx.date - timedelta(days=MATCH_DAYS), tx.date + timedelta(days=MATCH_DAYS)),
+        )
+        .all()
+    )
+    hits = [m for m in rows if abs(m.amount - abs(tx.amount)) < 0.005 and m.id not in taken]
+    return sorted(hits, key=lambda m: (abs((m.date - tx.date).days), m.id))
+
+
+def _label(m: models.Movement) -> str:
+    return f"{m.concept} · {m.origin} → {m.destination} · {m.date:%d/%m}"
+
+
+def pending(db: Session) -> list[dict]:
     learned = _learned(db)
-    linked = {m for (m,) in db.query(models.BankTransaction.movement_id).filter(models.BankTransaction.movement_id.isnot(None))}
     claimed: set[int] = set()
     out = []
-    for tx in txs:
+    for tx in _pending_txs(db):
         incoming = tx.amount > 0
-        counterpart, concept = learned.get((tx.account, text_key(tx.text), incoming), (None, tx.text))
+        counterpart, concept, _ = learned.get((tx.account, text_key(tx.text), incoming), (None, tx.text, False))
         if counterpart is None:
             counterpart = _fallback(db, incoming, tx.account)
-        match = _match(db, tx, linked | claimed)
+        match = next(iter(_candidates(db, tx, _linked_from(db, tx.account) | claimed)), None)
         if match:
             claimed.add(match.id)
         out.append(
@@ -202,26 +239,83 @@ def pending(db: Session) -> list[dict]:
                 "origin": counterpart if incoming else tx.account,
                 "destination": tx.account if incoming else counterpart,
                 "match_id": match.id if match else None,
-                "match_label": f"{match.concept} · {match.origin} → {match.destination} · {match.date:%d/%m}" if match else None,
+                "match_label": _label(match) if match else None,
             }
         )
     return out
 
 
-def _match(db: Session, tx: models.BankTransaction, taken: set[int]) -> models.Movement | None:
-    """An existing movement that already records this bank line (typed by hand, a recurring
-    plan, or the other leg of a transfer between two linked banks)."""
-    side = models.Movement.destination if tx.amount > 0 else models.Movement.origin
-    candidates = (
-        db.query(models.Movement)
-        .filter(
-            side == tx.account,
-            models.Movement.date.between(tx.date - timedelta(days=MATCH_DAYS), tx.date + timedelta(days=MATCH_DAYS)),
-        )
-        .all()
+def _movement(concept: str, day: date, amount: float, origin: str, destination: str) -> models.Movement:
+    return models.Movement(
+        concept=concept,
+        amount=amount,
+        status=models.MovementStatus.done,
+        date=day,
+        year=day.year,
+        month=day.month,
+        week=day.isocalendar()[1],
+        origin=origin,
+        destination=destination,
     )
-    hits = [m for m in candidates if abs(m.amount - abs(tx.amount)) < 0.005 and m.id not in taken]
-    return min(hits, key=lambda m: abs((m.date - tx.date).days), default=None)
+
+
+def _same_transfer(a: models.BankTransaction, b: models.BankTransaction) -> bool:
+    return a.account != b.account and abs(a.amount + b.amount) < 0.005 and abs((a.date - b.date).days) <= MATCH_DAYS
+
+
+def _import(db: Session, tx: models.BankTransaction, mov: models.Movement) -> None:
+    if mov.id is None:
+        db.add(mov)
+        db.flush()
+    mov.status = models.MovementStatus.done
+    tx.status, tx.movement_id = "imported", mov.id
+
+
+def auto_resolve(db: Session) -> list[dict]:
+    """Import, without asking, every pending line whose meaning is unambiguous:
+    1. both legs of a transfer between two linked accounts (one candidate each way);
+    2. a line that exactly one existing movement already records;
+    3. a merchant reviewed before (same account, direction and text).
+    Anything with two possible readings stays pending for the user."""
+    names = {n for (n,) in db.query(models.Category.name)}
+    done: list[dict] = []
+
+    def report(kind: str, tx: models.BankTransaction, mov: models.Movement) -> None:
+        done.append({"kind": kind, "account": tx.account, "date": tx.date, "amount": tx.amount, "text": tx.text, "movement": _label(mov)})
+
+    txs = _pending_txs(db)
+    for out in [t for t in txs if t.amount < 0]:
+        if out.status != "pending":
+            continue
+        legs = [t for t in txs if t.amount > 0 and t.status == "pending" and _same_transfer(out, t)]
+        if len(legs) != 1:
+            continue
+        rivals = [t for t in txs if t.amount < 0 and t.status == "pending" and _same_transfer(t, legs[0])]
+        if rivals != [out]:
+            continue
+        mov = _movement("Traspaso", out.date, -out.amount, out.account, legs[0].account)
+        _import(db, out, mov)
+        _import(db, legs[0], mov)
+        report("transfer", out, mov)
+
+    for tx in [t for t in txs if t.status == "pending"]:
+        hits = _candidates(db, tx, _linked_from(db, tx.account))
+        if len(hits) == 1:
+            _import(db, tx, hits[0])
+            report("linked", tx, hits[0])
+
+    learned = _learned(db)
+    for tx in [t for t in txs if t.status == "pending"]:
+        incoming = tx.amount > 0
+        counterpart, concept, consistent = learned.get((tx.account, text_key(tx.text), incoming), ("", "", False))
+        if not consistent or counterpart not in names or _candidates(db, tx, _linked_from(db, tx.account)):
+            continue
+        mov = _movement(concept, tx.date, abs(tx.amount), *((counterpart, tx.account) if incoming else (tx.account, counterpart)))
+        _import(db, tx, mov)
+        report("rule", tx, mov)
+
+    db.commit()
+    return done
 
 
 def decide(db: Session, decisions: list[dict]) -> int:
@@ -238,29 +332,14 @@ def decide(db: Session, decisions: list[dict]) -> int:
             mov = db.get(models.Movement, d.get("movement_id"))
             if mov is None:
                 raise ValueError(f"El movimiento {d.get('movement_id')} no existe")
-            mov.status = models.MovementStatus.done
-            tx.status, tx.movement_id = "imported", mov.id
+            _import(db, tx, mov)
         elif d["action"] == "create":
             origin, destination = d["origin"].strip(), d["destination"].strip()
             if not origin or not destination:
                 raise ValueError(f"Falta origen o destino en «{tx.text}»")
             if unknown := {origin, destination} - names:
                 raise ValueError(f"No existe la categoría {', '.join(sorted(unknown))}")
-            year, week, _ = tx.date.isocalendar()
-            mov = models.Movement(
-                concept=d["concept"].strip() or tx.text,
-                amount=abs(tx.amount),
-                status=models.MovementStatus.done,
-                date=tx.date,
-                year=tx.date.year,
-                month=tx.date.month,
-                week=week,
-                origin=origin,
-                destination=destination,
-            )
-            db.add(mov)
-            db.flush()
-            tx.status, tx.movement_id = "imported", mov.id
+            _import(db, tx, _movement(d["concept"].strip() or tx.text, tx.date, abs(tx.amount), origin, destination))
         else:
             raise ValueError(f"Acción desconocida: {d['action']}")
         applied += 1

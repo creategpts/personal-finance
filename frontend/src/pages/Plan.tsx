@@ -82,8 +82,6 @@ export default function Plan() {
         <InversionAjustes
           savingAccounts={categories.filter((c) => c.type === 'ahorro')}
           allAccounts={categories.filter((c) => c.type === 'ahorro' || c.type === 'gasto' || c.type === 'inversion')}
-          incomeCategories={categories.filter((c) => c.type === 'income')}
-          expenseCategories={categories.filter((c) => c.type === 'expense')}
         />
         <Card title="Resumen" fill>
           <textarea

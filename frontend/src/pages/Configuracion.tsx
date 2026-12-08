@@ -678,7 +678,7 @@ function BackupSection() {
 // Options for a "default origin/destination" select, mirroring the Movimientos picker:
 // income/expense categories flat (each top expense category with its subcategories under
 // it), plus all accounts grouped under "Cuenta". Values are Category.name.
-export function categoryOptions(categories: Category[], kind: 'origin' | 'destination') {
+function categoryOptions(categories: Category[], kind: 'origin' | 'destination') {
   const eligible = categories.filter((c) => (kind === 'origin' ? isOrigin(c.type) : isDestination(c.type)))
   const flow = eligible.filter((c) => !isAccount(c.type) && c.parent_id === null)
   const accounts = eligible.filter((c) => isAccount(c.type))

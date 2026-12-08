@@ -1,14 +1,12 @@
 import { useState } from 'react'
-import { ACCOUNT_TYPES, type Category, type Movement, type MovementInput } from '../api'
+import type { Category, Movement, MovementInput } from '../api'
 import { isOrigin, isDestination } from '../categoryTypes'
 import Money from './Money'
 import { TrashIcon } from './Icons'
-import CategoryPicker, { type PickerItem } from './CategoryPicker'
+import CategoryPicker from './CategoryPicker'
+import { destinationItems, originItems } from './pickerItems'
 import Modal from './Modal'
 import { useSettings } from '../settings'
-
-const ACCOUNT_TYPE_SET = new Set<string>(ACCOUNT_TYPES)
-const isAccountCategory = (c: Category) => ACCOUNT_TYPE_SET.has(c.type)
 
 // Sum a chain of signed decimals: "+4+3+5" -> 12, "13,55 - 4,55" -> 9, "5" -> 5. null if invalid.
 // Comma is the decimal separator (es-ES); spaces around operators are ignored.
@@ -49,41 +47,8 @@ export default function MovementModal({ categories, initial, onClose, onDelete, 
   const [destination, setDestination] = useState(defaultDestination)
   const [saving, setSaving] = useState(false)
 
-  // un Ingreso puede ir directo a un Gasto (p. ej. Pluxee: dinero que nunca pasa por
-  // una cuenta tuya, así que no toca patrimonio, pero sí es gasto real) — ver kpi_logic.matches_kpi
-
-  // ---- Origen: categorías de Ingreso planas + grupo "Cuenta" con todas las cuentas ----
-  const originAccounts = allOrigins.filter(isAccountCategory)
-  const originCategories = allOrigins.filter((c) => !isAccountCategory(c))
-
-  // ---- Destino: cada categoría de Gasto de nivel superior es su propio grupo (con sus
-  // subcategorías dentro, si tiene); las cuentas van en su propio grupo "Cuenta" ----
-  const destinationAccounts = allDestinations.filter(isAccountCategory)
-  const destinationTopCategories = allDestinations.filter((c) => !isAccountCategory(c) && c.parent_id === null)
-  const subcategoriesOf = (parentId: number) => categories.filter((c) => c.parent_id === parentId)
-
-  const originItems: PickerItem[] = [
-    ...originCategories.map((c) => ({ kind: 'leaf' as const, value: c.name, label: c.name })),
-    ...(originAccounts.length > 0
-      ? [{ kind: 'group' as const, label: 'Cuenta', flat: true, children: originAccounts.map((c) => ({ value: c.name, label: c.name })) }]
-      : []),
-  ]
-
-  const destinationItems: PickerItem[] = [
-    ...destinationTopCategories.map((c) => {
-      const subs = subcategoriesOf(c.id)
-      if (subs.length === 0) return { kind: 'leaf' as const, value: c.name, label: c.name }
-      return {
-        kind: 'group' as const,
-        label: c.name,
-        selfValue: c.name,
-        children: subs.map((s) => ({ value: s.name, label: s.name })),
-      }
-    }),
-    ...(destinationAccounts.length > 0
-      ? [{ kind: 'group' as const, label: 'Cuenta', flat: true, children: destinationAccounts.map((c) => ({ value: c.name, label: c.name })) }]
-      : []),
-  ]
+  const origins = originItems(categories)
+  const destinations = destinationItems(categories)
 
   const computedAmount = evalAmount(amount)
   const showAggregate = /[+-]/.test(amount.trim()) && computedAmount !== null
@@ -175,13 +140,13 @@ export default function MovementModal({ categories, initial, onClose, onDelete, 
           <div className="block text-sm">
             Origen
             <div className="mt-1.5">
-              <CategoryPicker items={originItems} value={origin} onChange={setOrigin} />
+              <CategoryPicker items={origins} value={origin} onChange={setOrigin} />
             </div>
           </div>
           <div className="block text-sm">
             Destino
             <div className="mt-1.5">
-              <CategoryPicker items={destinationItems} value={destination} onChange={setDestination} />
+              <CategoryPicker items={destinations} value={destination} onChange={setDestination} />
             </div>
           </div>
         </div>

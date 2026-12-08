@@ -1,8 +1,13 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { api, type MyInvestorSyncResult } from '../api'
+import { api, type BankAutoItem, type MyInvestorSyncResult } from '../api'
 
 type Summary = NonNullable<MyInvestorSyncResult['summary']>
+
+export interface SyncReport {
+  lines: string[]
+  auto: BankAutoItem[]
+}
 
 const FAILURE_MESSAGE: Partial<Record<MyInvestorSyncResult['status'], string>> = {
   invalid_credentials: 'rechazó el DNI o la contraseña de backend/.env.myinvestor.',
@@ -13,13 +18,13 @@ const FAILURE_MESSAGE: Partial<Record<MyInvestorSyncResult['status'], string>> =
 
 function describe(source: string, unit: string, summary: Summary): string {
   return [
-    `${source}: ${summary.funds} ${unit}(s) sincronizado(s), ${summary.prices} precio(s) actualizado(s).`,
-    summary.rebuilt ? `${summary.rebuilt} ${unit}(s) con aportaciones rehechas.` : 'Aportaciones ya al día.',
+    `${source}: ${summary.funds} ${unit}(s), ${summary.prices} precio(s) actualizado(s).`,
+    summary.rebuilt ? `${summary.rebuilt} con aportaciones rehechas.` : '',
     summary.created.length ? `Nuevos: ${summary.created.join(', ')}.` : '',
-    summary.mismatches.length ? `No cuadra:\n${summary.mismatches.join('\n')}` : '',
+    summary.mismatches.length ? `No cuadra: ${summary.mismatches.join('; ')}` : '',
   ]
     .filter(Boolean)
-    .join('\n')
+    .join(' ')
 }
 
 async function syncMyInvestor(): Promise<string> {
@@ -39,6 +44,12 @@ async function syncKraken(): Promise<string> {
   return `Kraken: ${res.message || 'devolvió un error.'}`
 }
 
+async function syncBanks(auto: BankAutoItem[]): Promise<string> {
+  const res = await api.banks.sync()
+  auto.push(...res.auto)
+  return [`Bancos: ${res.fetched} movimiento(s) nuevo(s), ${res.auto.length} importado(s) solos, ${res.pending} por revisar.`, ...res.errors].join(' ')
+}
+
 async function settle(source: string, run: () => Promise<string>): Promise<string> {
   try {
     return await run()
@@ -47,16 +58,21 @@ async function settle(source: string, run: () => Promise<string>): Promise<strin
   }
 }
 
-export default function SyncButton() {
+export default function SyncButton({ onDone }: { onDone: (report: SyncReport) => void }) {
   const queryClient = useQueryClient()
   const [busy, setBusy] = useState(false)
 
   async function run() {
     setBusy(true)
     try {
-      const reports = [await settle('MyInvestor', syncMyInvestor), await settle('Kraken', syncKraken)]
+      const auto: BankAutoItem[] = []
+      const lines = [
+        await settle('MyInvestor', syncMyInvestor),
+        await settle('Kraken', syncKraken),
+        await settle('Bancos', () => syncBanks(auto)),
+      ]
       await queryClient.invalidateQueries()
-      alert(reports.join('\n\n'))
+      onDone({ lines, auto })
     } finally {
       setBusy(false)
     }

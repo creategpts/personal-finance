@@ -6,7 +6,6 @@ import InvestmentModal from '../components/InvestmentModal'
 import InversionDashboard from '../components/InversionDashboard'
 import InversionDetalle from '../components/InversionDetalle'
 import NuevaAportacionButton from '../components/NuevaAportacionButton'
-import SyncButton from '../components/SyncButton'
 import { useHideAmounts } from '../hideAmounts'
 import PageHeader from '../components/PageHeader'
 import { PricesUpdatedAt } from '../marketSync'
@@ -47,7 +46,6 @@ export default function Inversion() {
           <Link to="/plan" className="btn">
             Plan de inversión
           </Link>
-          <SyncButton />
         </div>
       </PageHeader>
 

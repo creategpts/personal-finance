@@ -80,8 +80,8 @@ def test_sync_twice_keeps_one_pending_row_and_skips_unbooked():
     client = FakeClient([tx("r1", 16, "TJ-CAFE BAR GOIZARGI 1234"), tx("r2", 5, "pendiente", status="PDNG")])
     first = eb.sync(db, client, TODAY)
     second = eb.sync(db, client, TODAY)
-    assert first == {"fetched": 1, "pending": 1, "errors": []}, first
-    assert second == {"fetched": 0, "pending": 1, "errors": []}, second
+    assert first == {"fetched": 1, "pending": 1, "errors": [], "auto": []}, first
+    assert second == {"fetched": 0, "pending": 1, "errors": [], "auto": []}, second
     assert client.calls == [("u1", date(2026, 11, 24)), ("u1", date(2026, 12, 1))]
     row = db.query(models.BankTransaction).one()
     assert (row.amount, row.ref) == (-16, "CG Rural:r1")
@@ -141,6 +141,84 @@ def test_create_rejects_unknown_category_and_writes_nothing():
         assert "Inventada" in str(e)
     db.rollback()
     assert db.query(models.Movement).count() == 0 and eb.pending(db)
+
+
+def mov(db, concept, amount, origin, destination, day, status=models.MovementStatus.done):
+    m = models.Movement(concept=concept, amount=amount, status=status, date=date.fromisoformat(day), year=2026, month=12, week=49, origin=origin, destination=destination)
+    db.add(m)
+    db.commit()
+    return m
+
+
+def kinds(auto):
+    return sorted((a["kind"], a["text"]) for a in auto)
+
+
+def test_auto_pairs_transfer_between_linked_accounts():
+    db = session()
+    eb.store(db, "CG Rural", [tx("o1", 500, "trf. asier martinez", day="2026-12-03")])
+    eb.store(db, "Bankinter", [tx("i1", 500, "TRANSF DE ASIER", day="2026-12-04", indicator="CRDT")])
+    db.commit()
+    auto = eb.auto_resolve(db)
+    assert kinds(auto) == [("transfer", "trf. asier martinez")], auto
+    m = db.query(models.Movement).one()
+    assert (m.origin, m.destination, m.amount, m.date, m.concept) == ("CG Rural", "Bankinter", 500, date(2026, 12, 3), "Traspaso")
+    assert {t.movement_id for t in db.query(models.BankTransaction)} == {m.id}
+
+
+def test_two_equal_transfers_stay_for_review():
+    db = session()
+    eb.store(db, "CG Rural", [tx("o1", 500, "trf a", day="2026-12-03"), tx("o2", 500, "trf b", day="2026-12-03")])
+    eb.store(db, "Bankinter", [tx("i1", 500, "entra", day="2026-12-03", indicator="CRDT")])
+    db.commit()
+    assert eb.auto_resolve(db) == []
+    assert db.query(models.Movement).count() == 0 and len(eb.pending(db)) == 3
+
+
+def test_auto_links_the_single_existing_movement_and_the_late_transfer_leg():
+    db = session()
+    planned = mov(db, "Nómina dic", 2000, "Nómina", "CG Rural", "2026-12-02", models.MovementStatus.plan)
+    first_leg = mov(db, "Ahorro", 300, "CG Rural", "Bankinter", "2026-12-05")
+    eb.store(db, "CG Rural", [tx("n", 2000, "NOMINA ACME", day="2026-12-04", indicator="CRDT"), tx("o", 300, "trf", day="2026-12-05")])
+    db.commit()
+    eb.auto_resolve(db)
+    eb.store(db, "Bankinter", [tx("i", 300, "entra", day="2026-12-06", indicator="CRDT")])
+    db.commit()
+    auto = eb.auto_resolve(db)
+    assert kinds(auto) == [("linked", "entra")], auto
+    assert planned.status == models.MovementStatus.done
+    assert {t.ref: t.movement_id for t in db.query(models.BankTransaction)} == {"CG Rural:n": planned.id, "CG Rural:o": first_leg.id, "Bankinter:i": first_leg.id}
+    assert db.query(models.Movement).count() == 2
+
+
+def test_two_possible_existing_movements_stay_for_review():
+    db = session()
+    mov(db, "Café", 16, "CG Rural", "Restaurantes", "2026-12-04")
+    mov(db, "Cena", 16, "CG Rural", "Restaurantes", "2026-12-06")
+    eb.store(db, "CG Rural", [tx("r1", 16, "TJ-BAR", day="2026-12-05")])
+    db.commit()
+    assert eb.auto_resolve(db) == []
+    assert eb.pending(db)[0]["match_id"] is not None
+
+
+def test_known_merchant_imports_itself_but_mixed_text_only_suggests():
+    db = session()
+    eb.store(db, "CG Rural", [tx("a", 16, "TJ-CAFE BAR GOIZARGI 1234", day="2026-11-01"), tx("t1", 50, "trf.asier martinez", day="2026-11-02"), tx("t2", 70, "trf.asier martinez", day="2026-11-03")])
+    db.commit()
+    ids = {r["text"] + str(r["amount"]): r["id"] for r in eb.pending(db)}
+    eb.decide(db, [
+        {"id": ids["TJ-CAFE BAR GOIZARGI 123416.0"], "action": "create", "concept": "Café", "origin": "CG Rural", "destination": "Restaurantes"},
+        {"id": ids["trf.asier martinez50.0"], "action": "create", "concept": "a Bankinter", "origin": "CG Rural", "destination": "Bankinter"},
+        {"id": ids["trf.asier martinez70.0"], "action": "create", "concept": "cena", "origin": "CG Rural", "destination": "Restaurantes"},
+    ])
+    eb.store(db, "CG Rural", [tx("b", 12.5, "TJ-CAFE BAR GOIZARGI 9999", day="2026-12-06"), tx("t3", 40, "trf.asier martinez", day="2026-12-06")])
+    db.commit()
+    auto = eb.auto_resolve(db)
+    assert kinds(auto) == [("rule", "TJ-CAFE BAR GOIZARGI 9999")], auto
+    cafe = db.query(models.Movement).filter_by(amount=12.5).one()
+    assert (cafe.concept, cafe.origin, cafe.destination) == ("Café", "CG Rural", "Restaurantes")
+    [left] = eb.pending(db)
+    assert left["text"] == "trf.asier martinez" and left["destination"] == "Restaurantes"
 
 
 if __name__ == "__main__":
