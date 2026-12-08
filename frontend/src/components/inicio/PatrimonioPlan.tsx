@@ -2,7 +2,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Check, Crosshair, Info } from 'lucide-react'
 import { api, type PlanData } from '../../api'
-import { COLOR_ACCENT, COLOR_CRITICAL, COLOR_GOOD, fmtEur0, fmtNum, fmtPct, sgn, shortDate } from './format'
+import { COLOR_ACCENT, COLOR_CRITICAL, COLOR_GOOD, fmtEur, fmtEur0, fmtNum, fmtPct, sgn, shortDate } from './format'
 import { Amount } from './ui'
 import { PricesUpdatedAt } from '../../marketSync'
 import { expectedToDate, monthLabel, phaseColor, schedule } from '../plan/planMath'
@@ -12,45 +12,41 @@ import { Breakdown, NetWorthTotal, usePatrimonio } from './Patrimonio'
 
 const FREQ_LABEL = { monthly: 'mes', biweekly: 'quincena' }
 
+function SectionTitle({ children }: { children: string }) {
+  return <div className="text-[11px] font-medium uppercase tracking-wider text-muted">{children}</div>
+}
+
 function PhaseHero({ plan, invested, hide }: { plan: PlanData; invested: number; hide: boolean }) {
   const { index, expected, monthInPhase } = expectedToDate(plan)
   const row = index == null ? null : schedule(plan)[index]
-  if (!row || index == null) return <p className="text-sm text-faint">Hoy no hay ninguna fase del plan en curso.</p>
+  if (!row || index == null) return <p className="mt-2 text-sm text-faint">Hoy no hay ninguna fase del plan en curso.</p>
   const diff = invested - expected
   const scale = Math.max(row.cumEnd, invested, 1)
   return (
     <>
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <span className="flex items-center gap-2 text-sm font-semibold text-fg">
-          <span className="h-2 w-2 rounded-full" style={{ background: phaseColor(index) }} />
-          Fase {index + 1}
-          {row.phase.name && ` · ${row.phase.name}`}
+      <div className="mt-0.5 flex flex-wrap items-baseline gap-x-3">
+        <span className="num text-[26px] font-semibold tracking-tight text-fg">
+          <Amount hide={hide}>{fmtEur(invested)}</Amount>
         </span>
-        <span className="num text-xs text-muted">
-          mes {monthInPhase} de {row.end - row.start} · <Amount hide={hide}>{fmtEur0(row.phase.contribution)}</Amount>/{FREQ_LABEL[row.phase.frequency]} · hasta{' '}
-          {monthLabel(plan, row.end)}
-        </span>
-      </div>
-      <div className="mt-3 flex flex-wrap items-baseline gap-x-3">
-        <Amount hide={hide} className="text-[22px] font-semibold tracking-tight text-fg">
-          {fmtEur0(invested)}
-        </Amount>
-        <span className="text-xs text-muted">
-          aportados
-        </span>
-        <span className="num ml-auto text-sm font-medium" style={{ color: diff >= 0 ? COLOR_GOOD : COLOR_CRITICAL }}>
+        <span className="text-xs text-muted">aportados</span>
+        <span className="num ml-auto text-[13px] font-medium" style={{ color: diff >= 0 ? COLOR_GOOD : COLOR_CRITICAL }}>
           {sgn(diff)}
           <Amount hide={hide}>{fmtEur0(Math.abs(diff))}</Amount> vs plan
         </span>
       </div>
-      <div className="relative mt-2 h-2 rounded-full bg-surface2" title={`Escala: acumulado previsto al final de la fase (${fmtEur0(row.cumEnd)})`}>
-        <i className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${(Math.max(0, invested) / scale) * 100}%`, background: diff >= 0 ? COLOR_GOOD : COLOR_ACCENT }} />
+      <div className="relative mb-1 mt-3 h-2 bg-surface2" title={`Escala: acumulado previsto al final de la fase (${fmtEur0(row.cumEnd)})`}>
+        <i className="absolute inset-y-0 left-0" style={{ width: `${(Math.max(0, invested) / scale) * 100}%`, background: diff >= 0 ? COLOR_GOOD : COLOR_ACCENT }} />
         <b className="absolute -inset-y-1 w-0.5 bg-fg" style={{ left: `${(expected / scale) * 100}%` }} title="Previsto a hoy" />
       </div>
-      <div className="mt-1 flex justify-between text-[11px] text-faint">
-        <span>0</span>
-        <span>
-          fin de fase <Amount hide={hide}>{fmtEur0(row.cumEnd)}</Amount>
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2 text-[13px]">
+        <span className="flex items-center gap-2 text-fg">
+          <i className="h-2 w-2 shrink-0" style={{ background: phaseColor(index) }} />
+          Fase {index + 1}
+          {row.phase.name && ` · ${row.phase.name}`}
+        </span>
+        <span className="num text-[11px] text-faint">
+          mes {monthInPhase} de {row.end - row.start} · <Amount hide={hide}>{fmtEur0(row.phase.contribution)}</Amount>/{FREQ_LABEL[row.phase.frequency]} · hasta{' '}
+          {monthLabel(plan, row.end)} · fin de fase <Amount hide={hide}>{fmtEur0(row.cumEnd)}</Amount>
         </span>
       </div>
     </>
@@ -241,11 +237,13 @@ export default function PatrimonioPlan({ hide }: { hide: boolean }) {
         </div>
         <div className="flex min-w-0 flex-col divide-y divide-line">
           {plan ? (
-            <Link to="/plan" className="block px-4 py-4 transition hover:bg-surface2/40">
+            <Link to="/plan" className="block p-4 pb-2 transition hover:bg-surface2/40">
+              <SectionTitle>Inversión</SectionTitle>
               <PhaseHero plan={plan.data} invested={(portfolioSummary?.total_invertido ?? 0) - (plan.data.phases[0]?.initial_capital ?? 0)} hide={hide} />
             </Link>
           ) : (
-            <p className="px-4 py-4 text-sm text-faint">
+            <p className="p-4 text-sm text-faint">
+              <SectionTitle>Inversión</SectionTitle>
               Aún no hay plan guardado.{' '}
               <Link to="/plan" className="font-medium text-fg hover:underline">
                 Crear el plan →

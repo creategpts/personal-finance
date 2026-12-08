@@ -185,7 +185,7 @@ export default function CategorySpend({ range, month, categories, hide, selected
   }
 
   return (
-    <section className="card flex min-w-0 flex-col overflow-hidden" aria-label="Gasto por categoría">
+    <section className="flex min-w-0 flex-col overflow-hidden" aria-label="Gasto por categoría">
       <PanelHeader title={title}>
         {!month && periodMonths > 1 && (
           <span className="num text-xs text-muted" title={`Gasto total del periodo entre ${periodMonths} meses`}>

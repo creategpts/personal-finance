@@ -59,7 +59,7 @@ export default function InicioNuevo() {
       <Accounts hide={hide} />
       <Kpis summary={summary} prev={prevSummary} prevLabel={prev?.label ?? ''} hide={hide} filter={filter} onKpi={toggleKpi} />
 
-      <div className="grid items-start gap-3.5 lg:grid-cols-[minmax(0,5fr)_minmax(0,8fr)]">
+      <div className="card grid divide-y divide-line overflow-hidden lg:grid-cols-[minmax(0,5fr)_minmax(0,8fr)] lg:divide-x lg:divide-y-0">
         <RecentMovements range={range} filter={filter} onClearFilter={() => setFilter(null)} categories={categories} hide={hide} />
         <CategorySpend
           range={range}

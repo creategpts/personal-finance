@@ -82,7 +82,7 @@ export default function RecentMovements({ range, filter, onClearFilter, categori
   }
 
   return (
-    <section className="card flex min-w-0 flex-col overflow-hidden" aria-label="Últimos movimientos">
+    <section className="flex min-w-0 flex-col overflow-hidden" aria-label="Últimos movimientos">
       <PanelHeader
         title={
           <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
