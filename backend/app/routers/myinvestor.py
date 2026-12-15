@@ -1,7 +1,7 @@
 """MyInvestor sync (source of truth for its funds, see myinvestor_sync).
 
 Credentials come from the environment (MYINVESTOR_USER / MYINVESTOR_PASSWORD) or from
-backend/.env.myinvestor, a local file that git, Docker and Vercel all ignore — so syncing
+backend/.env.myinvestor, a local file that git and Docker ignore — so syncing
 only works on the machine that has it. They are never sent to the browser, logged, or
 written to the database. Only the device id is stored (Setting), so MyInvestor
 recognises this app and asks for SMS less often."""

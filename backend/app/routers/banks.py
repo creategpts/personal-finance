@@ -2,7 +2,7 @@
 
 The application id and the path to its private key come from the environment
 (ENABLEBANKING_*) or from backend/.env.enablebanking; the key file defaults to
-backend/enablebanking.pem. Both are local only: git, Docker and Vercel ignore them."""
+backend/enablebanking.pem. Both are local only: git and Docker ignore them."""
 
 import secrets
 import threading

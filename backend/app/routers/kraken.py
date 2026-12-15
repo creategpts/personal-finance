@@ -1,7 +1,7 @@
 """Kraken Pro sync (source of truth for its crypto, see kraken_sync).
 
 Credentials come from the environment (KRAKEN_API_KEY / KRAKEN_API_SECRET) or from
-backend/.env.kraken, a local file that git, Docker and Vercel all ignore — so syncing only
+backend/.env.kraken, a local file that git and Docker ignore — so syncing only
 works on the machine that has it. They are never sent to the browser, logged, or stored."""
 
 import threading
