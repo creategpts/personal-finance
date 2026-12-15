@@ -359,6 +359,17 @@ def test_each_account_only_counts_its_own_investments():
     assert values["Fondos"] == 360.0 and values["Kraken"] == 500.0
 
 
+def test_unsettled_sale_is_not_a_mismatch():
+    db = make_db()
+    positions, orders = sync.fetch(FakeClient(), TODAY)
+    positions[0] = {**positions[0], "shares": "3", "initialInvestment": "120"}
+    out = sync.apply(db, positions, orders, TODAY, lambda: None)
+    vanguard = db.query(models.Investment).filter_by(isin="IE00B03HD191").one()
+    assert out["mismatches"] == []
+    assert vanguard.cost_basis is None
+    assert investment_logic.holding_stats_for(vanguard)["avg_cost"] == 40.0
+
+
 if __name__ == "__main__":
     test_login_sms_flow()
     test_login_otp_and_errors()
@@ -367,6 +378,7 @@ if __name__ == "__main__":
     test_failed_backup_writes_nothing()
     test_no_backup_when_nothing_manual_is_replaced()
     test_mismatch_reported()
+    test_unsettled_sale_is_not_a_mismatch()
     test_stored_credentials()
     test_router_requires_credentials_and_never_echoes_them()
     test_concurrent_sync_is_rejected()

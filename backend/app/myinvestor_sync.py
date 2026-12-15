@@ -19,6 +19,7 @@ from .myinvestor_client import MyInvestorClient
 
 HISTORY_START = date(2018, 1, 1)  # MyInvestor opened in 2018; nothing older exists
 UNITS_TOLERANCE = 0.001
+SETTLEMENT_DAYS = 7  # MyInvestor positions only drop executed sales once they settle
 DETAIL_WORKERS = 8  # one detail request per order; sequential took minutes with a long history
 
 FUND_SIGN = {
@@ -134,10 +135,6 @@ def apply(db: Session, positions: list[dict], orders: list[dict], today: date, b
         for when, units, amount in flows:
             inv.transactions.append(models.InvestmentTransaction(date=when, units=units, amount=amount, kind="flow", note="MyInvestor"))
 
-    held = {_isin(p.get("isin")): float(p.get("initialInvestment") or 0) for p in positions}
-    for isin in synced_isins:
-        by_isin[isin].cost_basis = held.get(isin)  # sold out -> None: nothing left to cost
-
     prices = 0
     for p in positions:
         inv = by_isin.get(_isin(p.get("isin")))
@@ -147,12 +144,18 @@ def apply(db: Session, positions: list[dict], orders: list[dict], today: date, b
             _set_price(inv, price, today)
             prices += 1
 
-    mismatches = []
+    mismatches, held = [], {}
     for p in positions:
-        inv, shares = by_isin[_isin(p.get("isin"))], float(p.get("shares") or 0)
+        isin = _isin(p.get("isin"))
+        inv, shares = by_isin[isin], float(p.get("shares") or 0)
         units = investment_logic.holding_stats(inv.current_price, inv.transactions)["units_held"]
-        if abs(units - shares) > UNITS_TOLERANCE:
+        unsettled = sum(t.units for t in inv.transactions if t.kind == "flow" and t.units < 0 and (today - t.date).days < SETTLEMENT_DAYS)
+        if abs(units - shares) <= UNITS_TOLERANCE:
+            held[isin] = float(p.get("initialInvestment") or 0)
+        elif abs(units - unsettled - shares) > UNITS_TOLERANCE:
             mismatches.append(f"{inv.name}: app {units:.4f} / MyInvestor {shares:.4f}")
+    for isin in synced_isins:
+        by_isin[isin].cost_basis = held.get(isin)  # sold out or not settled yet -> None: replayed average cost
 
     db.commit()
     return {
