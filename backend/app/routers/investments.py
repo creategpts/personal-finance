@@ -56,6 +56,8 @@ def _serialize(inv: models.Investment) -> schemas.InvestmentOut:
         isin=inv.isin,
         account=inv.account,
         target_weight=inv.target_weight,
+        tag=inv.tag,
+        tag_weight=inv.tag_weight,
         ft_symbol=inv.ft_symbol,
         info_url=inv.info_url,
         active=inv.active,
@@ -92,7 +94,6 @@ def create_investment(payload: schemas.InvestmentCreate, db: Session = Depends(g
         type=payload.type,
         isin=isin,
         account=payload.account,
-        target_weight=payload.target_weight,
         ft_symbol=ft_symbol,
         info_url=payload.info_url,
         active=payload.active,
@@ -112,7 +113,6 @@ def update_investment(investment_id: int, payload: schemas.InvestmentUpdate, db:
     inv.type = payload.type
     inv.isin, inv.ft_symbol = _split_isin(payload.isin, payload.ft_symbol)
     inv.account = payload.account
-    inv.target_weight = payload.target_weight
     inv.info_url = payload.info_url
     inv.active = payload.active
     if payload.current_price is not None and not _synced(inv):

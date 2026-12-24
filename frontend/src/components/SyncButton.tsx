@@ -21,6 +21,7 @@ function describe(source: string, unit: string, summary: Summary): string {
     `${source}: ${summary.funds} ${unit}(s), ${summary.prices} precio(s) actualizado(s).`,
     summary.rebuilt ? `${summary.rebuilt} con aportaciones rehechas.` : '',
     summary.created.length ? `Nuevos: ${summary.created.join(', ')}.` : '',
+    summary.cash_movements ? `${summary.cash_movements} movimiento(s) de efectivo apuntado(s).` : '',
     summary.mismatches.length ? `No cuadra: ${summary.mismatches.join('; ')}` : '',
   ]
     .filter(Boolean)

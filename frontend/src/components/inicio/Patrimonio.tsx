@@ -1,9 +1,7 @@
 import { useMemo, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { api, type InvestmentType } from '../../api'
-import { INVESTMENT_TYPE_COLORS, INVESTMENT_TYPE_LABELS } from '../../investmentColors'
+import { api } from '../../api'
 import { useSettings } from '../../settings'
-import { useDryPowder } from '../plan/useDryPowder'
 import { COLOR_CRITICAL, COLOR_GOOD, fmtEur, fmtEur0, fmtPct } from './format'
 import { Amount } from './ui'
 
@@ -16,9 +14,8 @@ interface Slice {
   note?: ReactNode
 }
 
+const INVESTED_COLOR = '#2563eb'
 const LIQUIDITY_COLORS = { reserve: '#0369a1', powder: '#0ea5e9', free: '#7dd3fc' }
-
-export const paymentsCovered = (free: number, contribution: number) => (contribution > 0 ? Math.floor(free / contribution) : null)
 
 export function usePatrimonio() {
   const { data: snapshot = null } = useQuery({ queryKey: ['account-values', 'latest'], queryFn: () => api.accountValues.latest() })
@@ -31,7 +28,6 @@ export function usePatrimonio() {
     .reduce((s, c) => s + (snapshot?.items.find((i) => i.category === c.name)?.amount ?? 0), 0)
 
   const settings = useSettings()
-  const { phase } = useDryPowder()
   const reserveTarget = Number(settings.emergency_fund) || 0
   const powderAccount = settings.dry_powder_account
   const reserve = Math.min(Math.max(0, ahorro), reserveTarget)
@@ -43,16 +39,13 @@ export function usePatrimonio() {
 
   const { liquidity, invested } = useMemo(() => {
     const byId = new Map(investments.map((i) => [i.id, i]))
-    const byType = new Map<InvestmentType, Slice>()
+    const investedSlice: Slice = { key: 'invested', label: 'Inversión', color: INVESTED_COLOR, amount: 0, plusvalia: 0 }
     for (const c of composition) {
       if (c.valor_actual <= 0) continue
-      const s = byType.get(c.type) ?? { key: c.type, label: INVESTMENT_TYPE_LABELS[c.type], color: INVESTMENT_TYPE_COLORS[c.type], amount: 0, plusvalia: 0 }
-      s.amount += c.valor_actual
-      s.plusvalia = (s.plusvalia ?? 0) + (byId.get(c.investment_id)?.stats.plusvalia ?? 0)
-      byType.set(c.type, s)
+      investedSlice.amount += c.valor_actual
+      investedSlice.plusvalia = (investedSlice.plusvalia ?? 0) + (byId.get(c.investment_id)?.stats.plusvalia ?? 0)
     }
     const reserveOk = split.reserve >= reserveTarget
-    const payments = paymentsCovered(split.free, phase?.contribution ?? 0)
     const liquiditySlices: Slice[] = [
       {
         key: 'reserve',
@@ -67,7 +60,7 @@ export function usePatrimonio() {
               <span style={{ color: reserveOk ? COLOR_GOOD : COLOR_CRITICAL }}>{reserveOk ? 'cubierta' : `faltan ${fmtEur0(reserveTarget - split.reserve)}`}</span>
             </>
           ) : (
-            'sin objetivo en el plan'
+            'sin objetivo'
           ),
       },
       {
@@ -84,14 +77,13 @@ export function usePatrimonio() {
         color: LIQUIDITY_COLORS.free,
         amount: split.free,
         plusvalia: null,
-        note: payments != null ? `cubre ${payments} aportaciones de la fase` : 'sin aportación en la fase activa',
       },
     ]
     return {
       liquidity: liquiditySlices.filter((s) => s.amount > 0.5),
-      invested: [...byType.values()].sort((a, b) => b.amount - a.amount),
+      invested: investedSlice.amount > 0 ? [investedSlice] : [],
     }
-  }, [investments, composition, split.reserve, split.powder, split.free, reserveTarget, phase, powderAccount])
+  }, [investments, composition, split.reserve, split.powder, split.free, reserveTarget, powderAccount])
 
   const total = [...liquidity, ...invested].reduce((s, x) => s + x.amount, 0)
   return { liquidity, invested, total }

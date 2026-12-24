@@ -31,7 +31,6 @@ export default function InvestmentModal({ initial, accounts, onClose, onSave, on
   const [isin, setIsin] = useState(initial?.isin ?? '')
   const ftSymbol = initial?.ft_symbol ?? null
   const [account, setAccount] = useState(initial?.account ?? accounts[0]?.name ?? '')
-  const [targetWeight, setTargetWeight] = useState(initial?.target_weight?.toString() ?? '0')
   const [currentPrice, setCurrentPrice] = useState(initial?.current_price?.toString() ?? '0')
   const [infoUrl, setInfoUrl] = useState(initial?.info_url ?? '')
   const [active, setActive] = useState(initial?.active ?? true)
@@ -48,7 +47,6 @@ export default function InvestmentModal({ initial, accounts, onClose, onSave, on
         type,
         isin: isin.trim().toUpperCase().split(':')[0] || null,
         account: account || null,
-        target_weight: Number(targetWeight),
         ft_symbol: ftSymbol,
         info_url: infoUrl.trim() || null,
         active,
@@ -134,20 +132,12 @@ export default function InvestmentModal({ initial, accounts, onClose, onSave, on
           </select>
         </Field>
 
-        <div className={type === 'seguros' || isin.trim() ? '' : 'grid grid-cols-1 gap-4 sm:grid-cols-2'}>
-          <Field label="Peso objetivo cartera">
-            <div className="relative">
-              <DecimalInput className="input pr-8" value={targetWeight} onChange={setTargetWeight} />
-              <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-faint">%</span>
-            </div>
+        {type !== 'seguros' && !isin.trim() && (
+          <Field label="Precio actual">
+            <DecimalInput className="input" value={currentPrice} onChange={setCurrentPrice} />
+            <span className="mt-1 block text-xs text-faint">Sin ISIN no hay sync: actualízalo aquí a mano</span>
           </Field>
-          {type !== 'seguros' && !isin.trim() && (
-            <Field label="Precio actual">
-              <DecimalInput className="input" value={currentPrice} onChange={setCurrentPrice} />
-              <span className="mt-1 block text-xs text-faint">Sin ISIN no hay sync: actualízalo aquí a mano</span>
-            </Field>
-          )}
-        </div>
+        )}
 
         <Field label="URL de más información">
           <input

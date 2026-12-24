@@ -21,7 +21,7 @@ export default function Attention({ hide }: { hide: boolean }) {
 
   const overdue = movements.filter((m) => m.status === 'Plan' && m.date <= today)
   const staleCutoff = Date.now() - STALE_PRICE_DAYS * 86_400_000
-  const stale = investments.filter((i) => i.active && i.synced && (!i.price_updated_at || new Date(i.price_updated_at).getTime() < staleCutoff))
+  const stale = investments.filter((i) => i.active && i.synced && i.stats.units_held > 0 && (!i.price_updated_at || new Date(i.price_updated_at).getTime() < staleCutoff))
 
   const items: { key: string; to: string; text: ReactNode }[] = []
   if (overdue.length)

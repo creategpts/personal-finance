@@ -8,14 +8,13 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
 from . import models
-from .auth import NeonAuthMiddleware
 from .database import engine, SessionLocal
 from .seed import seed_categories
-from . import plan_logic
 from .routers import (
     categories,
     movements,
     account_values,
+    allocation,
     dashboard,
     budgets,
     recurring,
@@ -26,7 +25,6 @@ from .routers import (
     investments,
     kraken,
     myinvestor,
-    plan,
 )
 
 models.Base.metadata.create_all(bind=engine)
@@ -74,6 +72,10 @@ if engine.url.get_backend_name() == "sqlite":
             conn.execute(text("ALTER TABLE investments ADD COLUMN info_url TEXT"))
         if "cost_basis" not in inv_cols:
             conn.execute(text("ALTER TABLE investments ADD COLUMN cost_basis FLOAT"))
+        if "tag" not in inv_cols:
+            conn.execute(text("ALTER TABLE investments ADD COLUMN tag TEXT"))
+        if "tag_weight" not in inv_cols:
+            conn.execute(text("ALTER TABLE investments ADD COLUMN tag_weight FLOAT NOT NULL DEFAULT 0"))
         # one-time merge: fondo_indexado folded into fondo_inversion (single "Fondos
         # de inversión" type). No-op on repeat runs once no row has the old value.
         conn.execute(text("UPDATE investments SET type = 'fondo_inversion' WHERE type = 'fondo_indexado'"))
@@ -94,9 +96,6 @@ with SessionLocal() as db:
             snap_date = inv.price_updated_at.date() if inv.price_updated_at else date.today()
             db.add(models.PriceSnapshot(investment_id=inv.id, date=snap_date, price=inv.current_price))
     db.commit()
-    # ponytail: re-sync on boot so the emergency fund follows the phase in force; a daily job if boots get rare
-    if (plan_version := plan_logic.current(db)) is not None:
-        plan_logic.sync(db, plan_version.data, date.today())
 
 app = FastAPI(title="Life Track API")
 
@@ -107,11 +106,11 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-app.add_middleware(NeonAuthMiddleware)
 
 app.include_router(categories.router)
 app.include_router(movements.router)
 app.include_router(account_values.router)
+app.include_router(allocation.router)
 app.include_router(dashboard.router)
 app.include_router(budgets.router)
 app.include_router(recurring.router)
@@ -119,7 +118,6 @@ app.include_router(backup.router)
 app.include_router(settings.router)
 app.include_router(goals.router)
 app.include_router(investments.router)
-app.include_router(plan.router)
 app.include_router(myinvestor.router)
 app.include_router(kraken.router)
 app.include_router(banks.router)

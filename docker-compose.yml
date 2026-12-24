@@ -2,11 +2,9 @@ services:
   app:
     build:
       context: .
-      args:
-        - VITE_NEON_AUTH_URL=${VITE_NEON_AUTH_URL:-}
     ports:
       # ponytail: host port overridable for when 8000 is taken; LIFETRACK_PORT=8001 docker compose up
-      - "${LIFETRACK_PORT:-8000}:8000"
+      - "127.0.0.1:${LIFETRACK_PORT:-8000}:8000"
     # DB + backups live in ./data on the host so they survive `docker compose
     # down` and image rebuilds, and stay visible/copyable outside the container.
     volumes:
@@ -14,5 +12,4 @@ services:
     environment:
       - LIFETRACK_DB_URL=sqlite:////data/life_track.db
       - LIFETRACK_BACKUP_DIR=/data/backup
-      - NEON_AUTH_BASE_URL=${NEON_AUTH_BASE_URL:-}
     restart: unless-stopped

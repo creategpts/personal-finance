@@ -1,8 +1,5 @@
-import { useIsFetching, useQuery } from '@tanstack/react-query'
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { api, type MarketFund } from '../api'
-import { useDryPowder } from './plan/useDryPowder'
-import PortfolioDips from './PortfolioDips'
+import type { MarketFund } from '../api'
 
 const AXIS_COLOR = '#a3a3a3'
 
@@ -51,33 +48,6 @@ export function dayChange(fund: MarketFund): number | null {
 function shortDate(iso: string) {
   const [y, m, d] = iso.split('-')
   return `${d}/${m}/${y!.slice(2)}`
-}
-
-export default function InversionOportunidades({ hideAmounts }: { hideAmounts: boolean }) {
-  const { data: market } = useQuery({ queryKey: ['investments-market'], queryFn: () => api.investments.market() })
-  const { phaseIndex, phase } = useDryPowder()
-
-  const syncing = useIsFetching({ queryKey: ['investments-market-sync'] }) > 0
-
-  const funds = market?.funds ?? []
-
-  return (
-    <div className="card overflow-hidden">
-      {funds.length === 0 ? (
-        <p className="px-4 py-3 text-sm text-faint">
-          <span className="mr-3 font-semibold text-fg">Oportunidades de compra</span>
-          {syncing ? 'Descargando histórico de precios…' : 'Ningún fondo con ISIN o símbolo FT para seguir'}
-        </p>
-      ) : phase && phaseIndex != null ? (
-        <PortfolioDips hideAmounts={hideAmounts} status={`${syncing ? 'Actualizando precios… · ' : ''}los fondos publican un valor liquidativo al día`} />
-      ) : (
-        <p className="px-4 py-3 text-sm text-faint">
-          <span className="mr-3 font-semibold text-fg">Oportunidades de compra</span>
-          Sin fase del plan en curso.
-        </p>
-      )}
-    </div>
-  )
 }
 
 export function FundChart({

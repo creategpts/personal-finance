@@ -2,11 +2,11 @@
 # finanze/infrastructure/client/entity/financial/myinvestor/v2/myinvestor_client.py,
 # licensed under the GNU Affero General Public License v3.0. This file is distributed
 # under the same license. Changes: synchronous `requests`, read-only funds subset, no reCAPTCHA,
-# no keychain, no caching.
+# no keychain.
 """Read-only client for MyInvestor's private web-app API (no public API exists): fund holdings and orders.
 
 Talks only to api.myinvestor.es. Credentials are sent once to log in and never
-kept: the caller holds the access token for the duration of one sync.
+kept; the caller may keep the access token (`token`) to skip logging in next time.
 """
 
 import uuid
@@ -39,7 +39,7 @@ class MyInvestorClient:
     def __init__(self, device_id: str | None = None, session: requests.Session | None = None):
         self.device_id = device_id or str(uuid.uuid4())
         self._http = session or requests.Session()
-        self._token: str | None = None
+        self.token: str | None = None
 
     def _headers(self) -> dict:
         headers = {
@@ -54,8 +54,8 @@ class MyInvestorClient:
             "x-myinvestor-app": "version=3.135.1,platform=web",
             "x-device-id": self.device_id,
         }
-        if self._token:
-            headers["Authorization"] = f"Bearer {self._token}"
+        if self.token:
+            headers["Authorization"] = f"Bearer {self.token}"
         return headers
 
     def _post(self, path: str, body: dict | None) -> requests.Response:
@@ -90,7 +90,7 @@ class MyInvestorClient:
     def _token_result(self, resp: requests.Response, invalid: str) -> LoginResult:
         if resp.ok:
             try:
-                self._token = resp.json()["payload"]["data"]["accessToken"]
+                self.token = resp.json()["payload"]["data"]["accessToken"]
             except (KeyError, TypeError, ValueError):
                 return LoginResult("error", message="Respuesta de login sin token")
             return LoginResult("ok")

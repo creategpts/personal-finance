@@ -181,7 +181,10 @@ class Investment(Base):
     # Category.name of the Cuenta (type='inversion') this holding's money sits in.
     # Nullable: holdings created before this field existed have none until edited.
     account = Column(String, nullable=True)
-    target_weight = Column(Float, nullable=False, default=0)  # objetivo de peso en cartera, %
+    # objetivo de peso en cartera, %: derived from its Tag (tag's share × tag_weight) when saved
+    target_weight = Column(Float, nullable=False, default=0)
+    tag = Column(String, nullable=True)  # Tag.name grouping it (Indexados, Gestión activa…)
+    tag_weight = Column(Float, nullable=False, default=0)  # % of its tag's share
     current_price = Column(Float, nullable=False, default=0)  # valor liquidativo/precio actual
     price_updated_at = Column(DateTime, nullable=True)
     # FT tearsheet symbol (the "s=" query param, e.g. "LU1234567890:EUR") used to
@@ -286,32 +289,6 @@ class RecurringExpense(Base):
     auto_generate = Column(Boolean, nullable=False, default=True)
 
 
-class PlanVersion(Base):
-    """One immutable snapshot of the investment plan (schemas.PlanData as JSON).
-    The current plan is the latest row; every edit appends a version with its reason,
-    so changes to the plan stay visible instead of silently overwriting it."""
-
-    __tablename__ = "plan_versions"
-
-    id = Column(Integer, primary_key=True, index=True)
-    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
-    reason = Column(String, nullable=False)
-    data = Column(JSON, nullable=False)
-
-
-class DipShot(Base):
-    """A buy-the-dip shot actually fired: dry powder spent when the phase's weighted index fell to one drop level."""
-
-    __tablename__ = "dip_shots"
-
-    id = Column(Integer, primary_key=True, index=True)
-    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
-    # ponytail: keyed by phase position; reordering phases in a new plan version re-labels past shots
-    phase_index = Column(Integer, nullable=False, index=True)
-    drop = Column(Float, nullable=False)
-    amount = Column(Float, nullable=False)
-
-
 class BankLink(Base):
     """An app Cuenta connected to its bank account through Enable Banking (PSD2).
     A link with no session_id is an authorisation still in flight (state awaits the
@@ -346,3 +323,14 @@ class BankTransaction(Base):
     text = Column(String, nullable=False)
     status = Column(String, nullable=False, default="pending", index=True)
     movement_id = Column(Integer, nullable=True)
+
+
+class Tag(Base):
+    """Group of investments with its own target share of the portfolio (Indexados 85 %)."""
+
+    __tablename__ = "tags"
+
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String, unique=True, nullable=False)
+    target_weight = Column(Float, nullable=False, default=0)  # % of the whole portfolio
+

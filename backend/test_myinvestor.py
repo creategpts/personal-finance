@@ -6,7 +6,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 from app import investment_logic, models, myinvestor_sync as sync
-from app.myinvestor_client import MyInvestorClient
+from app.myinvestor_client import MyInvestorClient, MyInvestorError
 
 TODAY = date(2026, 12, 8)
 
@@ -57,7 +57,7 @@ def test_login_sms_flow():
     client = MyInvestorClient(device_id="dev", session=http)
     assert client.login("12345678Z", "pw", step1.process_id, "12345").status == "invalid_code"  # 5 digits
     assert client.login("12345678Z", "pw", step1.process_id, "123456").status == "ok"
-    assert client._token == "tok"
+    assert client.token == "tok"
     assert all(u.startswith("https://api.myinvestor.es/") for u in http.urls)
     assert all(h["x-device-id"] == "dev" for h in http.headers)
 
@@ -241,8 +241,12 @@ def test_router_requires_credentials_and_never_echoes_them():
     from app import schemas
     from app.routers import myinvestor as r
 
+    import tempfile
+    from pathlib import Path
+
     db = make_db()
-    original = r.stored_credentials
+    original, real_session = r.stored_credentials, r.SESSION_FILE
+    r.SESSION_FILE = Path(tempfile.mkdtemp()) / "session"
     try:
         r.stored_credentials = lambda: None
         try:
@@ -266,7 +270,54 @@ def test_router_requires_credentials_and_never_echoes_them():
             r.MyInvestorClient = real
         assert '"invalid_credentials"' in res and "secret" not in res and "12345678Z" not in res
     finally:
-        r.stored_credentials = original
+        r.stored_credentials, r.SESSION_FILE = original, real_session
+
+
+def test_saved_session_skips_login_and_is_renewed_when_rejected():
+    import os
+    import tempfile
+    from pathlib import Path
+
+    from app import schemas
+    from app.myinvestor_client import LoginResult
+    from app.routers import myinvestor as r
+
+    logins, seen = [], []
+
+    class Session(FakeClient):
+        def __init__(self, device_id=None):
+            super().__init__()
+            self.device_id = device_id or "dev"
+            self.token = None
+
+        def login(self, *a):
+            logins.append(1)
+            self.token = "fresh"
+            return LoginResult("ok")
+
+        def security_accounts(self):
+            seen.append(self.token)
+            if self.token == "expired":
+                raise MyInvestorError("GET x -> 401", 401)
+            return super().security_accounts()
+
+    session_file = Path(tempfile.mkdtemp()) / "session"
+    originals = r.stored_credentials, r.MyInvestorClient, r.SESSION_FILE
+    r.stored_credentials, r.MyInvestorClient, r.SESSION_FILE = (lambda: ("u", "p")), Session, session_file
+    try:
+        db = make_db()
+        assert r.sync(schemas.MyInvestorSyncRequest(), db).status == "ok"
+        assert logins == [1] and session_file.read_text() == "fresh"
+        assert os.stat(session_file).st_mode & 0o777 == 0o600
+
+        assert r.sync(schemas.MyInvestorSyncRequest(), db).status == "ok"
+        assert logins == [1]  # reused, no new login
+
+        session_file.write_text("expired")
+        assert r.sync(schemas.MyInvestorSyncRequest(), db).status == "ok"
+        assert logins == [1, 1] and session_file.read_text() == "fresh" and "expired" in seen
+    finally:
+        r.stored_credentials, r.MyInvestorClient, r.SESSION_FILE = originals
 
 
 def test_concurrent_sync_is_rejected():
@@ -313,9 +364,9 @@ def test_synced_funds_are_read_only_crypto_stays_manual():
     out = r.add_transaction(crypto.id, tx, db)
     assert len(out.transactions) == 1
 
-    edit = dict(name="Vanguard", type="fondo_inversion", isin="IE00B03HD191", account="Fondos", target_weight=10, current_price=999.0)
+    edit = dict(name="Vanguard", type="fondo_inversion", isin="IE00B03HD191", account="CV", current_price=999.0)
     r.update_investment(fund.id, schemas.InvestmentUpdate(**edit), db)
-    assert fund.current_price != 999.0 and fund.target_weight == 10  # metadata editable, price is not
+    assert fund.current_price != 999.0 and fund.account == "CV"  # metadata editable, price is not
     r.update_investment(crypto.id, schemas.InvestmentUpdate(**{**edit, "name": "BTC", "type": "criptomoneda", "isin": None, "current_price": 5.0}), db)
     assert crypto.current_price == 5.0
 
@@ -366,8 +417,43 @@ def test_unsettled_sale_is_not_a_mismatch():
     out = sync.apply(db, positions, orders, TODAY, lambda: None)
     vanguard = db.query(models.Investment).filter_by(isin="IE00B03HD191").one()
     assert out["mismatches"] == []
-    assert vanguard.cost_basis is None
-    assert investment_logic.holding_stats_for(vanguard)["avg_cost"] == 40.0
+    assert [(t.units, t.amount) for t in vanguard.transactions] == [(3.0, 120.0)]  # sale waits until MyInvestor shows it
+    assert vanguard.cost_basis == 120
+
+    positions[0] = {**positions[0], "shares": "1.5", "initialInvestment": "58.5"}
+    sync.apply(db, positions, orders, TODAY, lambda: None)
+    assert [(t.units, t.amount) for t in vanguard.transactions] == [(3.0, 120.0), (-1.5, -61.5)]
+    assert vanguard.cost_basis == 58.5
+
+
+def test_cash_orders_become_movements_once():
+    db = make_db()
+    db.add(models.Category(name="CAR", type="ahorro"))
+    db.add(sync._movement("Inversión a mano", date(2026, 12, 2), 120.0, "CAR", "Fondos"))
+    db.commit()
+    positions, orders = sync.fetch(FakeClient(), TODAY)
+    out = sync.apply(db, positions, orders, TODAY, lambda: None)
+    rows = [(m.date, m.amount, m.origin, m.destination, m.concept) for m in db.query(models.Movement).order_by(models.Movement.date)]
+    assert out["cash_movements"] == 2
+    assert rows == [
+        (date(2026, 12, 2), 120.0, "CAR", "Fondos", "Inversión a mano"),
+        (date(2026, 12, 3), 61.5, "Fondos", "CAR", "Reembolso 03/12/2026"),
+        (date(2026, 12, 4), 8000.0, "CAR", "Fondos", "Inversión 04/12/2026"),
+    ]
+    assert sync.apply(db, positions, orders, TODAY, lambda: None)["cash_movements"] == 0
+
+
+def test_orders_completed_later_only_add_the_rest_of_the_day():
+    db = make_db()
+    db.add(models.Category(name="CAR", type="ahorro"))
+    db.add(sync._movement("Inversión a mano", date(2026, 11, 1), 300.0, "CAR", "Fondos"))
+    db.commit()
+    positions, orders = sync.fetch(FakeClient(), TODAY)
+    late = {**orders[0], "reference": "o6", "isin": "FR0000447823"}
+    sync.apply(db, positions, [orders[0]], TODAY, lambda: None)
+    sync.apply(db, positions, [orders[0], late], TODAY, lambda: None)
+    rows = [(m.date, m.amount) for m in db.query(models.Movement).filter_by(destination="Fondos").order_by(models.Movement.id)]
+    assert rows == [(date(2026, 11, 1), 300.0), (date(2026, 12, 1), 120.0), (date(2026, 12, 1), 120.0)]
 
 
 if __name__ == "__main__":
@@ -379,8 +465,11 @@ if __name__ == "__main__":
     test_no_backup_when_nothing_manual_is_replaced()
     test_mismatch_reported()
     test_unsettled_sale_is_not_a_mismatch()
+    test_cash_orders_become_movements_once()
+    test_orders_completed_later_only_add_the_rest_of_the_day()
     test_stored_credentials()
     test_router_requires_credentials_and_never_echoes_them()
+    test_saved_session_skips_login_and_is_renewed_when_rejected()
     test_concurrent_sync_is_rejected()
     test_synced_funds_are_read_only_crypto_stays_manual()
     test_delete_investment_removes_children()

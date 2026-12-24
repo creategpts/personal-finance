@@ -1,13 +1,11 @@
 import { useEffect } from 'react'
-import { NavLink, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
-import { AuthView, SignedIn, SignedOut } from '@neondatabase/auth/react/ui'
-import { ArrowLeftRight, Home, Map as MapIcon, TrendingUp } from 'lucide-react'
+import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { ArrowLeftRight, Home, TrendingUp } from 'lucide-react'
 import InicioNuevo from './pages/InicioNuevo'
 import Movimientos from './pages/Movimientos'
 import Planificacion from './pages/Planificacion'
 import Inversion from './pages/Inversion'
 import InvestmentLedger from './pages/InvestmentLedger'
-import Plan from './pages/Plan'
 import Configuracion from './pages/Configuracion'
 import BankCallback from './pages/BankCallback'
 import { loadSettings } from './settings'
@@ -17,17 +15,7 @@ const navItems = [
   { to: '/', label: 'Inicio', end: true, icon: Home },
   { to: '/movimientos', label: 'Movimientos', end: false, icon: ArrowLeftRight },
   { to: '/inversion', label: 'Inversión', end: false, icon: TrendingUp },
-  { to: '/plan', label: 'Plan', end: false, icon: MapIcon },
 ]
-
-function AuthPage() {
-  const { pathname } = useParams()
-  return (
-    <div className="flex min-h-dvh items-center justify-center">
-      <AuthView pathname={pathname} />
-    </div>
-  )
-}
 
 function Shell() {
   const { pathname } = useLocation()
@@ -50,7 +38,7 @@ function Shell() {
             <Route path="/planificacion" element={<Planificacion />} />
             <Route path="/inversion" element={<Inversion />} />
             <Route path="/inversion/:id" element={<InvestmentLedger />} />
-            <Route path="/plan" element={<Plan />} />
+            <Route path="/plan" element={<Navigate to="/" replace />} />
             <Route path="/configuracion" element={<Configuracion />} />
           </Routes>
         </div>
@@ -87,21 +75,8 @@ function Shell() {
 function App() {
   return (
     <Routes>
-      <Route path="/auth/:pathname" element={<AuthPage />} />
       <Route path="/bancos/callback" element={<BankCallback />} />
-      <Route
-        path="/*"
-        element={
-          <>
-            <SignedOut>
-              <Navigate to="/auth/sign-in" replace />
-            </SignedOut>
-            <SignedIn>
-              <Shell />
-            </SignedIn>
-          </>
-        }
-      />
+      <Route path="/*" element={<Shell />} />
     </Routes>
   )
 }

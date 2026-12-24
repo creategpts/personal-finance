@@ -191,6 +191,46 @@ def test_extend_to_today_noop_on_empty_series():
     assert investment_logic.extend_to_today([], date(2026, 3, 15)) == []
 
 
+def test_allocation_derives_portfolio_weights_and_validates():
+    from fastapi import HTTPException
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+
+    from app import models, schemas
+    from app.routers.allocation import get_allocation, save_allocation
+
+    engine = create_engine("sqlite://")
+    models.Base.metadata.create_all(engine)
+    db = sessionmaker(bind=engine)()
+    world, btc, eur = (models.Investment(name=n, type="fondo_inversion") for n in ("World", "BTC", "EUR"))
+    db.add_all([world, btc, eur])
+    db.commit()
+    eur.tag, eur.tag_weight = "Vieja", 30
+
+    def save(tags, items):
+        return save_allocation(
+            schemas.Allocation(
+                tags=[schemas.TagIn(name=n, target_weight=w) for n, w in tags],
+                items=[schemas.AllocationItem(investment_id=i, tag=t, tag_weight=w) for i, t, w in items],
+            ),
+            db,
+        )
+
+    out = save([("Indexados", 85), ("Cripto", 5)], [(world.id, "Indexados", 78), (btc.id, " Cripto ", 50)])
+    assert (world.target_weight, btc.target_weight) == (66.3, 2.5)
+    assert (eur.tag, eur.tag_weight, eur.target_weight) == (None, 0, 0)  # its tag is gone
+    assert [t.name for t in out.tags] == ["Indexados", "Cripto"] and len(get_allocation(db).items) == 3
+
+    for tags, items in ([("A", 10), ("A", 5)], []), ([("A", 10)], [(world.id, "B", 10)]):
+        try:
+            save(tags, items)
+            raise AssertionError("invalid allocation saved")
+        except HTTPException as e:
+            assert e.status_code == 422
+    db.rollback()
+    assert world.target_weight == 66.3
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_"):

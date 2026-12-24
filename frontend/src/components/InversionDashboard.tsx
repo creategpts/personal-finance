@@ -19,13 +19,19 @@ export default function InversionDashboard({
     <div className="flex flex-col gap-3.5 xl:flex-1">
       <section className="grid gap-3.5 sm:grid-cols-3" aria-label="Resumen de cartera">
         <div className="card px-5 py-4">
-          <div className="text-xs font-medium text-muted">Valor actual</div>
+          <div className="text-xs font-medium text-muted">Invertido</div>
+          <Amount hide={hideAmounts} className="mt-1.5 block text-2xl font-semibold tracking-tight text-fg">
+            {fmtEur(summary?.total_invertido ?? 0)}
+          </Amount>
+        </div>
+        <div className="card px-5 py-4">
+          <div className="text-xs font-medium text-muted">Valor</div>
           <Amount hide={hideAmounts} className="mt-1.5 block text-2xl font-semibold tracking-tight text-fg">
             {fmtEur(summary?.valor_actual ?? 0)}
           </Amount>
         </div>
         <div className="card px-5 py-4">
-          <div className="text-xs font-medium text-muted">Plusvalía</div>
+          <div className="text-xs font-medium text-muted">Rentabilidad</div>
           <div className="mt-1.5 flex items-baseline gap-2" style={{ color }}>
             <span className="num text-2xl font-semibold tracking-tight">
               {sgn(summary?.rentabilidad ?? 0)}
@@ -36,12 +42,6 @@ export default function InversionDashboard({
               {fmtEur(Math.abs(plusvalia))}
             </Amount>
           </div>
-        </div>
-        <div className="card px-5 py-4">
-          <div className="text-xs font-medium text-muted">Capital invertido</div>
-          <Amount hide={hideAmounts} className="mt-1.5 block text-2xl font-semibold tracking-tight text-fg">
-            {fmtEur(summary?.total_invertido ?? 0)}
-          </Amount>
         </div>
       </section>
 

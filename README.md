@@ -11,6 +11,10 @@ Ver [CONTEXT.md](./CONTEXT.md) para el glosario de dominio (Movimiento, Cuenta, 
 
 ## Arrancar
 
+**En este Mac (lo habitual)**: doble click en [`start-local.command`](./start-local.command) (en el Escritorio hay un enlace, *Finanzas*). Arranca el backend (`backend/venv`, puerto 8000) y Vite (puerto 5180) sobre `backend/life_track.db` y abre `http://localhost:5180`. Cerrar la ventana lo para todo.
+
+**Con Docker**, si no tienes Python/Node:
+
 Se arranca con **Docker**, y solo necesitas eso instalado: [Docker Desktop](https://www.docker.com/products/docker-desktop/) — ni Python, ni Node, ni versiones que cuadrar.
 
 **Doble click**: [`start-docker.command`](./start-docker.command) (macOS) o [`start-docker.bat`](./start-docker.bat) (Windows) — abre Docker Desktop si hace falta, construye y arranca el contenedor, y abre el navegador en `http://localhost:8000`.

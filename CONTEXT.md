@@ -69,4 +69,8 @@ El campo `concept` de un Movimiento es una etiqueta de texto libre puesta por el
 - **Planificación**: Presupuestos, Gastos recurrentes, Metas.
 - **Configuración**: Categorías/Cuentas, Settings (nombre app/usuario, favicon), backups.
 
+**Etiquetas y pesos** (`routers/allocation.py`): cada Inversión puede llevar una Etiqueta (Indexados, Gestión activa, Cripto…). La Etiqueta tiene un % objetivo de la cartera y cada Inversión un % dentro de su Etiqueta; el peso objetivo global (`target_weight`) no se edita: se deriva al guardar (85 % × 78 % = 66,3 %). La página Inversión agrupa las tablas por Etiqueta.
+
+No hay página de Plan de inversión (fases, pesos objetivo, pólvora seca, disparos, próxima aportación): se retiró el 24/12/2026 por no aportar y el plan vive como texto en el brain del usuario. Las tablas `plan_versions` y `dip_shots` siguen en la base sin usarse.
+
 Toggle de privacidad (`hideAmounts.ts`): preferencia global persistida en localStorage que difumina todos los importes en pantalla; no afecta a los datos.

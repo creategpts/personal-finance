@@ -1,4 +1,3 @@
-import { authClient } from './lib/auth-client'
 
 // 'income', 'expense', or one of ACCOUNT_TYPES — hence a plain string
 export type CategoryType = string
@@ -211,6 +210,8 @@ export interface Investment {
   isin: string | null
   account: string | null
   target_weight: number
+  tag: string | null
+  tag_weight: number
   ft_symbol: string | null
   info_url: string | null
   active: boolean
@@ -226,11 +227,20 @@ export type InvestmentInput = {
   type: InvestmentType
   isin: string | null
   account: string | null
-  target_weight: number
   ft_symbol: string | null
   info_url: string | null
   active: boolean
   current_price?: number
+}
+
+export interface Tag {
+  name: string
+  target_weight: number
+}
+
+export interface Allocation {
+  tags: Tag[]
+  items: { investment_id: number; tag: string | null; tag_weight: number }[]
 }
 
 export interface PortfolioSummary {
@@ -279,48 +289,6 @@ export interface PortfolioHistoryPoint {
   valor_actual: number
 }
 
-function sessionTokenFromBetaSdkActualShape(data: unknown): string | undefined {
-  return (data as { session?: { token?: string } } | null)?.session?.token
-}
-
-function jwtExpirySeconds(token: string): number {
-  try {
-    const base64url = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
-    const padded = base64url.padEnd(base64url.length + ((4 - (base64url.length % 4)) % 4), '=')
-    return JSON.parse(atob(padded)).exp ?? 0
-  } catch {
-    return 0
-  }
-}
-
-let cachedToken: string | undefined
-let cachedTokenExpiry = 0
-
-async function currentToken(): Promise<string | undefined> {
-  if (cachedToken && cachedTokenExpiry - Date.now() / 1000 > 30) return cachedToken
-  try {
-    const { data } = await authClient.getSession()
-    const token = sessionTokenFromBetaSdkActualShape(data)
-    if (token) {
-      cachedToken = token
-      cachedTokenExpiry = jwtExpirySeconds(token)
-    }
-    return token
-  } catch {
-    return undefined
-  }
-}
-
-async function fetchWithToken(path: string, options: RequestInit | undefined, token: string | undefined) {
-  return fetch(`/api${path}`, {
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    ...options,
-  })
-}
-
 export type MyInvestorStatus = 'ok' | 'code' | 'invalid_credentials' | 'invalid_code' | 'captcha' | 'error'
 
 export interface MyInvestorSyncResult {
@@ -333,75 +301,21 @@ export interface MyInvestorSyncResult {
     rebuilt: number
     prices: number
     mismatches: string[]
+    cash_movements?: number
   } | null
 }
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
-  let res = await fetchWithToken(path, options, await currentToken())
-  if (res.status === 401) {
-    cachedToken = undefined
-    res = await fetchWithToken(path, options, await currentToken())
-  }
+  const res = await fetch(`/api${path}`, {
+    headers: { 'Content-Type': 'application/json' },
+    ...options,
+  })
   if (!res.ok) {
     const body = await res.json().catch(() => null)
     throw new Error(body?.detail || `${options?.method ?? 'GET'} ${path} failed: ${res.status}`)
   }
   if (res.status === 204) return undefined as T
   return res.json()
-}
-
-export interface PlanPhase {
-  name: string
-  months: number
-  contribution: number
-  frequency: 'monthly' | 'biweekly'
-  emergency_fund: number
-  note: string
-  weight_tolerance: number
-  allocation: PlanAllocation[]
-  dry_powder: number
-  dips: PlanDip[]
-  reserve_tiers: ReserveTier[]
-  initial_capital: number
-  monthly_income: number | null
-  monthly_expense: number | null
-}
-
-export interface PlanDip {
-  drop: number
-  amount: number
-}
-
-export interface ReserveTier {
-  below: number
-  amount: number
-}
-
-export interface PlanAllocation {
-  investment_id: number
-  name: string
-  weight: number
-}
-
-export interface DipShot {
-  id: number
-  created_at: string
-  phase_index: number
-  drop: number
-  amount: number
-}
-
-export interface PlanData {
-  summary: string
-  start_month: string
-  phases: PlanPhase[]
-}
-
-export interface PlanVersion {
-  id: number
-  created_at: string
-  reason: string
-  data: PlanData
 }
 
 export interface BankLink {
@@ -530,14 +444,6 @@ export const api = {
     set: (data: Record<string, string>) =>
       request<Record<string, string>>('/settings', { method: 'PUT', body: JSON.stringify(data) }),
   },
-  plan: {
-    current: () => request<PlanVersion | null>('/plan'),
-    versions: () => request<PlanVersion[]>('/plan/versions'),
-    save: (reason: string, data: PlanData) => request<PlanVersion>('/plan', { method: 'POST', body: JSON.stringify({ reason, data }) }),
-    shots: (phaseIndex: number) => request<DipShot[]>(`/plan/shots?phase_index=${phaseIndex}`),
-    fire: (shot: Omit<DipShot, 'id' | 'created_at'>) => request<DipShot>('/plan/shots', { method: 'POST', body: JSON.stringify(shot) }),
-    undoShot: (id: number) => request<void>(`/plan/shots/${id}`, { method: 'DELETE' }),
-  },
   myinvestor: {
     sync: (data: { process_id?: string | null; code?: string | null } = {}) =>
       request<MyInvestorSyncResult>('/myinvestor/sync', { method: 'POST', body: JSON.stringify(data) }),
@@ -557,6 +463,10 @@ export const api = {
   },
   kraken: {
     sync: () => request<Omit<MyInvestorSyncResult, 'process_id'>>('/kraken/sync', { method: 'POST' }),
+  },
+  allocation: {
+    get: () => request<Allocation>('/allocation'),
+    save: (data: Allocation) => request<Allocation>('/allocation', { method: 'PUT', body: JSON.stringify(data) }),
   },
   investments: {
     list: () => request<Investment[]>('/investments'),

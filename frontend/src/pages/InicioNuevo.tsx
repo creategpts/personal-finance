@@ -7,7 +7,7 @@ import Accounts from '../components/inicio/Accounts'
 import Attention from '../components/inicio/Attention'
 import CategorySpend from '../components/inicio/CategorySpend'
 import Kpis from '../components/inicio/Kpis'
-import PatrimonioPlan from '../components/inicio/PatrimonioPlan'
+import PatrimonioCard from '../components/inicio/PatrimonioCard'
 import RecentMovements from '../components/inicio/RecentMovements'
 import SyncInbox from '../components/inicio/SyncInbox'
 import SyncButton, { type SyncReport } from '../components/SyncButton'
@@ -71,7 +71,7 @@ export default function InicioNuevo() {
         />
       </div>
 
-      <PatrimonioPlan hide={hide} />
+      <PatrimonioCard hide={hide} />
     </div>
   )
 }

@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { authClient } from '../lib/auth-client'
 import { api } from '../api'
 
 function Complete() {
@@ -31,9 +30,4 @@ function Complete() {
   )
 }
 
-export default function BankCallback() {
-  const { data, isPending } = authClient.useSession()
-  if (isPending) return <p className="p-6 text-center">Comprobando sesión…</p>
-  if (!data) return <p className="p-6 text-center">Inicia sesión en la app y vuelve a conectar el banco.</p>
-  return <Complete />
-}
+export default Complete
